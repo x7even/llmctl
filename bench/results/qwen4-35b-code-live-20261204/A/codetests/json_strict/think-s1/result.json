@@ -1,0 +1,76 @@
+{
+ "passed": 3,
+ "total": 14,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_values",
+   "ok": false,
+   "err": "JSONError: Unterminated string"
+  },
+  {
+   "test": "test_number_values",
+   "ok": true
+  },
+  {
+   "test": "test_number_errors_pos",
+   "ok": true
+  },
+  {
+   "test": "test_string_values",
+   "ok": false,
+   "err": "JSONError: Unterminated string"
+  },
+  {
+   "test": "test_string_errors_pos",
+   "ok": false,
+   "err": "AssertionError: '\"\\\\ud83d\\\\u12\"': accepted -> '\\ud83du12', expected JSONError at 11"
+  },
+  {
+   "test": "test_structure_whitespace_trailing_pos",
+   "ok": false,
+   "err": "AssertionError: '[': raised IndexError: string index out of range, expected JSONError"
+  },
+  {
+   "test": "test_duplicate_keys",
+   "ok": false,
+   "err": "JSONError: Expecting ':' delimiter"
+  },
+  {
+   "test": "test_depth_limit_ok",
+   "ok": false,
+   "err": "JSONError: Exceeded nesting depth limit of 500"
+  },
+  {
+   "test": "test_depth_limit_exceeded",
+   "ok": false,
+   "err": "AssertionError: '[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[': raised IndexError: string index out of range, expected JSONError"
+  },
+  {
+   "test": "test_error_api",
+   "ok": false,
+   "err": "IndexError: string index out of range"
+  },
+  {
+   "test": "test_no_json_module_no_eval",
+   "ok": true
+  },
+  {
+   "test": "test_differential_valid",
+   "ok": false,
+   "err": "JSONError: Expecting ':' delimiter"
+  },
+  {
+   "test": "test_differential_mutations",
+   "ok": false,
+   "err": "JSONError: Unterminated string"
+  },
+  {
+   "test": "test_performance_scale",
+   "ok": false,
+   "err": "JSONError: Invalid control character in string"
+  }
+ ]
+}

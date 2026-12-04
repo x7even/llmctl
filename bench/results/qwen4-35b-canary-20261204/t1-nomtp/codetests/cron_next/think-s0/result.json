@@ -1,0 +1,74 @@
+{
+ "passed": 0,
+ "total": 13,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_rollovers_and_strictness",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_field_syntax_steps_and_lists",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_names_case_insensitive_and_mixed",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_day_of_week_zero_and_seven_are_sunday",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_dom_dow_or_vs_and_rule",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_month_lengths_and_leap_years",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_search_horizon_and_lookup_error",
+   "ok": false,
+   "err": "AssertionError: '0 0 30 2 *' after datetime.datetime(2096, 3, 1, 5, 5, 5): raised AttributeError, expected LookupError"
+  },
+  {
+   "test": "test_invalid_structure_ranges_and_steps",
+   "ok": false,
+   "err": "AssertionError: expected ValueError: '' -> AttributeError; '   ' -> AttributeError; '\\t' -> AttributeError; '* * * *' -> AttributeError; '* * * * * *' -> AttributeError; '* * * * * * *' -> AttributeError"
+  },
+  {
+   "test": "test_invalid_number_tokens_names_and_chars",
+   "ok": false,
+   "err": "AssertionError: expected ValueError: '1_0 * * * *' -> AttributeError; '* 1_0 * * *' -> AttributeError; '* * 1_5 * *' -> AttributeError; '* * * 1_0 *' -> AttributeError; '5_ * * * *' -> AttributeError; '_5 * * * *' -> AttributeError"
+  },
+  {
+   "test": "test_validation_fuzz_against_independent_checker",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_random_expressions_and_chains_vs_oracle",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_random_day_logic_across_centuries_vs_oracle",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  },
+  {
+   "test": "test_performance_sparse_expressions",
+   "ok": false,
+   "err": "AttributeError: module 'solution' has no attribute 'next_fire'"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+model      : qwen4-35b-code
+url        : http://127.0.0.1:8080/v1/chat/completions
+label      : qwen4-35b-code live A 1M
+calibrating words-per-token ... 0.998 words/token (4000-word probe = 4070 prompt tokens)
+
+ depth(req) depth(act)  position   result  expected               got
+---------------------------------------------------------------------
+    1040000    1037456      0.50       ok  EDK-5777-ZNW           EDK-5777-ZNW
+
+retrieved 1/1
+saved: live/A/needle-c.json

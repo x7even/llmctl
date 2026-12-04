@@ -1,0 +1,37 @@
+{
+  "model": "qwen4-35b-canary",
+  "url": "http://127.0.0.1:9234/v1/chat/completions",
+  "label": "qwen4 canary 512K t1-nomtp",
+  "words_per_token": 0.9975429975429976,
+  "retrieved": 3,
+  "total": 3,
+  "rows": [
+    {
+      "depth": 524288,
+      "depth_actual": 523007,
+      "position": 0.1,
+      "vault": "Tanager",
+      "code": "CJW-6210-TMN",
+      "response": "CJW-6210-TMN",
+      "hit": true
+    },
+    {
+      "depth": 524288,
+      "depth_actual": 523005,
+      "position": 0.5,
+      "vault": "Everest",
+      "code": "DYE-3340-WLK",
+      "response": "DYE-3340-WLK",
+      "hit": true
+    },
+    {
+      "depth": 524288,
+      "depth_actual": 523005,
+      "position": 0.9,
+      "vault": "Quarry",
+      "code": "FXB-9776-XML",
+      "response": "FXB-9776-XML",
+      "hit": true
+    }
+  ]
+}

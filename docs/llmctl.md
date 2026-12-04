@@ -83,18 +83,20 @@ llmctl list --all      # every profile; unsupported ones are marked with the rea
 
 Example output (`LLMSTACK_GPU_COUNT=2`):
 ```
-Profiles (9)  [* = loaded]:
+Profiles (11)  [* = loaded]:
   qwen3.8-27b-code  (aliases: qwen3.8, 27b-3.8, qwen3.8-27b)
   qwen3.8-27b-think  (aliases: 27b-think)
   ...
   gemma4-26b-fp8  (aliases: gemma4-fp8, gemma4-fast-vllm)
-3 profile(s) hidden (need more GPUs/RAM): use 'llmctl list --all' to show them
+4 profile(s) hidden (need more GPUs/RAM): use 'llmctl list --all' to show them
 ```
 
 With `--all`:
 ```
-  qwen3.8-flash-next  (aliases: flash-next, qwen3.8-flash)  [UNSUPPORTED: needs min_gpus 3, detected 2]
   qwen3.8-flash-next-vllm  (aliases: flash-next-vllm)  [UNSUPPORTED: needs gpus [4], detected 2]
+  qwen3.8-flash-next-vllm-text  (aliases: flash-next-vllm-text)  [UNSUPPORTED: needs gpus [4], detected 2]
+  qwen4-35b-code  (aliases: qwen4, qwen4-35b)  [UNSUPPORTED: needs gpus [4], detected 2]
+  gemma4-26b-a4b  (aliases: gemma4-vllm, gemma4-concurrent)  [UNSUPPORTED: needs gpus [4], detected 2]
 ```
 
 If hardware detection is unavailable, `list` shows every profile exactly as before
@@ -124,6 +126,7 @@ qwen3.8-27b-code         OK  TP2
 ...
 qwen3.8-flash-next       NO  -        (estimate)  needs min_gpus 3, detected 2
 qwen3.8-flash-next-vllm  NO  -                    needs gpus [4], detected 2
+qwen4-35b-code           NO  -                    needs gpus [4], detected 2
 gemma4-26b-q8            OK  split 2  (estimate)
 ```
 

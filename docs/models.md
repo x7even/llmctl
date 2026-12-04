@@ -17,12 +17,29 @@ No screen; GPU-only headless rig. PCIe 5.0 ×16 per slot.
 
 | Image | vLLM | ROCm | Use when |
 |---|---|---|---|
-| `docker.io/vllm/vllm-openai-rocm:v0.26.0` | 0.26.0+rocm723 | 7.2.3 | All vLLM profiles (FP8, AWQ, safetensors) |
+| `docker.io/vllm/vllm-openai-rocm:v0.34.0` | 0.34.0 | 10.0 (userspace) | All vLLM profiles, Flash-Next included (pinned 2026-11, `docs/upgrade-plan-2026-11.md`) |
+| `docker.io/vllm/vllm-openai-rocm:v0.26.0` | 0.26.0+rocm723 | 7.2.3 | Previous pin; **emergency rollback only** since 2026-11-27 (0.34.0 is the minimum for all new work). Same image as `localhost/llmstack-vllm-rollback:v0.26.0` |
 | `localhost/llmstack-llama:latest` | llama.cpp | Vulkan | GGUF models |
 
 All vLLM profiles use `--entrypoint="" ... vllm serve` because the AMD official
 image has `ENTRYPOINT ["vllm", "serve"]` — omitting the explicit `vllm serve`
 prefix results in `vllm serve serve /models/...` which fails.
+
+**v0.34.0 notes** (from `docs/upgrade-plan-2026-11.md`):
+- MTP profiles state their capture sizes with `--compilation-config` (prefill token sizes and
+  decode request sizes). No-MTP profiles keep `--cudagraph-capture-sizes`.
+- TRITON_ATTN is auto-selected and works with MTP. At 130K, `qwen3.6-35b-code` went from 7.3 to
+  140.4 tok/s.
+- Stock KV pools are 13-36% smaller than on 0.26: 0.34's default (extensible) KV sizing keeps a
+  3 GiB ROCm margin per card. Tuned 2026-11-27 (Phase 3c): `qwen3.8-27b-code`,
+  `qwen3.8-flash-next-vllm` and `qwen3.6-35b-code` mount a patched `extensible_kv_cache.py`
+  (upstream PR #69994 + 1 GiB floor), measured at 891,289 → 1,005,399, ~394K → ~553K and
+  1,088,989 → 1,217,331 tokens. Other profiles keep stock sizing. Moderate confidence: 6 clean
+  floor-1 spawns, one per arm on the 35B.
+- **Policy (2026-11-27): v0.34.0 is the minimum** for new profiles, canaries and benchmarks;
+  older images are emergency rollback only.
+- Responses carry `reasoning` in place of `reasoning_content`.
+- The per-profile history below is mostly 0.26-era.
 
 ### vLLM cold start time
 
@@ -221,9 +238,10 @@ time and 4 streams drop to ~8.5 tok/s each; TP4 + expert-parallel keeps all four
 **Setup:**
 - Checkpoint: `albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE` (121 GB): AutoRound INT4 (W4A16)
   transformer, FP8 per-layer-embedding (PLE) table. Not a full-FP8 model.
-- Image: **nightly** `vllm-openai-rocm:nightly-8cbd5d03006c33185f402249ff2b448efd594986`
-  (vLLM 0.31.1rc1.dev173). `v0.31.0` rejects the compressed-tensors PLE table.
-  Move to a tagged release when one carries the same support.
+- Image: `vllm-openai-rocm:v0.34.0` since 2026-11 (KV margin patch mounted; pool ~553K tokens).
+  History: until then it ran **nightly** `nightly-8cbd5d03006c33185f402249ff2b448efd594986`
+  (vLLM 0.31.1rc1.dev173), because `v0.31.0` rejects the compressed-tensors PLE table. The
+  figures below are from that nightly unless marked v0.34.
 - TP4 + `--enable-expert-parallel`, `VLLM_ROCM_USE_AITER=0` (Triton MoE path; no AITER
   path for `Qwen4Exp`). No EP crash with INT4 MoE, unlike the AWQ case in `config/CLAUDE.md`.
 - The FP8 PLE table (47.7 GiB) is CPU-offloaded into pinned host RAM (~96 GB of host RAM is
@@ -465,6 +483,207 @@ re-spawned straight after and benchmarked as the same-day reference.
 (UVA expert offload, `humming` MoE backend); it does not apply to ROCm.
 
 ---
+
+### `qwen4-35b-code` — Qwen4-35B-A3B, 1M context
+
+**Aliases:** `qwen4`, `qwen4-35b`
+
+**What it is:** the official `Qwen/Qwen4-35B-A3B-FP8` checkpoint (block FP8, 33 shards). It is a
+Qwen4 MoE, the same architecture family as Flash-Next:
+
+- 40 layers of gated-delta-net plus QSA;
+- 256 experts, 8 routed and 1 shared, about 3B active;
+- hidden size 2048;
+- an FP8 PLE n-gram embedding table, kept in pinned host RAM;
+- a 1-layer MTP head;
+- a native window of 1,048,576 tokens.
+
+Thinking is on by default. Vision is present in the checkpoint but switched off in the profile
+(see below).
+
+**How it is served:**
+
+- Image `vllm-openai-rocm:v0.34.0`, TP4 + `--enable-expert-parallel`, `VLLM_ROCM_USE_AITER=0`.
+- v0.34.0 cannot load `qwen4_moe` on its own. The profile mounts a 16-file, Python-only backport
+  of upstream vllm#71659 from `config/patches/vllm-v0.34.0-qwen4moe/`. It maps the model onto
+  the image's existing `qwen4_exp` code (the Flash-Next code) and adds the `qwen4` tokenizer,
+  renderer, reasoning parser and tool parser. Nothing compiled changes. The rules for it are in
+  the root `CLAUDE.md`, and the full story is in `docs/qwen4-35b-bringup.md`.
+- `scripts/llm-prestart` runs in front of podman, as on Flash-Next, because the PLE table is
+  pinned in host RAM.
+- No KV margin patch, no `--kv-cache-dtype`, no `PYTORCH_ALLOC_CONF`, and no server-side
+  reasoning-effort default.
+- `--max-num-batched-tokens 8192`, `--max-num-seqs 32`, `--gpu-memory-utilization 0.90`, and
+  `--max-model-len -1`, which resolves to the full 1,048,576.
+
+**Why MTP=1 and not the recipe's 3.** The model card's recipe sets
+`num_speculative_tokens: 3`. On v0.34.0 that is slower at every concurrency level. 0.34 re-runs
+the single MTP layer for every extra draft token, and warns that this "may result in lower
+acceptance rate". Acceptance fell from 66.7% at MTP=1 to 35.1% at MTP=3 (65.4%, 30.7% and 9.3% by
+position). One canary spawn per arm, `medium-256`, decode tok/s:
+
+| Arm | serial | conc=8 | conc=16 | conc=32 |
+|-----|--------|--------|---------|---------|
+| MTP=1 (shipped) | 117.6 | 379.3 | 484.4 | 610.3 |
+| MTP=3 (recipe) | 112.0 | 315.3 | 377.7 | 437.4 |
+| no MTP | 86.5 | 339.4 | 465.5 | 637.9 |
+
+No MTP is ahead only at conc=32, by 4%, which is inside one-spawn noise. MTP also costs about 16%
+of the KV pool (1,363,148 tokens without it, 1,150,917 with it). **MTP=2 was measured live too** (side-port arm t7, one spawn, `medium-256` only). It ties MTP=1
+serially and falls behind as the batch widens: serial 119.9, conc=8 365.6, conc=16 443.4, conc=32
+509.8, against spawn B's 119.4 / 377.8 / 479.5 / 586.8 (-3%, -8%, -13%). Acceptance fell to 48.5%:
+65.9% at position 0 and 31.1% at position 1. The KV pool shrank to 1,125,593 tokens. So MTP=1
+stays. Files: `bench/results/qwen4-35b-canary-20261204/t7-mtp2/`.
+
+**Thinking controls and sampling.**
+
+- Effort levels are `xhigh`, `high`, `low` and `off`; the default is `high`. These are not the
+  Qwen3.8 levels: `medium` and `max` return HTTP 400.
+- To turn thinking off, send `chat_template_kwargs: {"enable_thinking": false}` or
+  `{"reasoning_effort": "off"}`. The top-level `reasoning_effort` request field is checked
+  against vLLM's generic list, which spells off as `"none"`; `"off"` there is a 400.
+- `concurrent_bench.py --no-thinking` already sends `enable_thinking: false`.
+- Reasoning arrives in `reasoning` and the answer in `content`, as on the other 0.34 profiles.
+- Tool calls use `--tool-call-parser qwen4`.
+- The model card's sampling recommendations, which the server does not enforce (clients
+  should send them):
+  - thinking: temperature 1.0, top_p 0.95, top_k 20, min_p 0, presence_penalty 0,
+    repetition_penalty 1.0;
+  - non-thinking: temperature 0.7, top_p 0.80, top_k 20, min_p 0, presence_penalty 1.5,
+    repetition_penalty 1.0.
+- The card also says `preserve_thinking` is on by default.
+
+**Memory:**
+
+| | Measured |
+|---|---|
+| VRAM per GPU | 26,899-26,987 MB (spawn A, out of 32 GB) |
+| Model weights per GPU | 10.74 GiB (canary) |
+| KV pool | **1,150,917 tokens**, 1.10x concurrency at the full 1,048,576 window (canary t3 and live spawn A; live spawn B read 1,152,061) |
+| Context | 1,048,576 (auto-fit picks the native window) |
+| Pinned host RAM | about 42 GiB (`Shmem` 44,726,336 kB on live spawn A, 44,730,896 kB on spawn B) |
+| Host RAM to plan for | ~96 GB. `llm-prestart` wants 80 GiB free at launch |
+
+The profile needs all four GPUs and exclusive VRAM. `metadata.requires` is `gpus: [4]`; TP2 was
+not tried.
+
+**Measured on the shipped profile** (live, through the router):
+
+Two live spawns, both through llama-swap. Spawn A was a cold compile into the repo's
+`.vllm-cache/` and took 164 s to swap. Spawn B was warm and took 114 s.
+
+- **Routing:** `qwen4-35b-code`, `qwen4` and `qwen4-35b` all answer (spawn A).
+- **Correctness** (spawn A): the effort levels, the tool call and streaming behave as listed above.
+  `/tokenize` on the backend port returns the README's 36 token IDs exactly.
+- **Needle** (`bench/needle_check.py --no-thinking`, spawn A, MTP=1): **10/10.** That is 131,072
+  and 258,000 x 3 positions, 524,288 x 3, and 1,040,000 (1,037,456 actual) x 1. This is the
+  shipped MTP=1 argv; the canary had only checked MTP=1's neighbours that deep.
+- **Band:** `scripts/llmband --calibrate` on spawn A gave 75.27 steps/s, 1.741 accepted/step and
+  mem_busy 27%. **That baseline came from a spawn that was only believed to be fast:** nothing on
+  this model has been seen in a slow band to compare against. Spawn B classified **fast** against
+  it, before the sweep (75.43 steps/s, mem_busy 28%) and after it (75.35, 28%). The `amd-smi`
+  umc sampler over spawn B's sweep and depth run read a 22.0% mean (median 24%) while gfx_activity
+  was at or above 90%. The baseline lives in `config/band-baselines.json`, which is gitignored, so
+  every machine has to calibrate its own.
+- **`medium-256`** (spawn B, `--no-thinking --requests 128 --serial-n 8`, decode tok/s):
+
+  | serial | c1 | c2 | c4 | c8 | c16 | c32 |
+  |--------|----|----|----|----|-----|-----|
+  | 119.4 | 118.5 | 189.6 | 264.1 | 377.8 | 479.5 | 586.8 |
+
+  Within 2% of canary t3 at every level up to conc=16; conc=32 is 3.9% lower (610.3). MTP
+  acceptance over spawn B's whole session was 66.5% (67,768 of 101,896 draft tokens). Baseline:
+  `bench/baselines/qwen4-35b-code-v0.34.0-peak-nothink-20261204.json`.
+- **Depth** (spawn B, `depth_bench.py --prewarm --no-thinking`, 128-token generations, decode
+  tok/s):
+
+  | Depth | 2K | 16K | 64K | 130K | 258K | 519K |
+  |-------|----|-----|-----|------|------|------|
+  | 1 stream | 125.2 | 129.1 | 131.2 | 119.8 | 127.3 | 123.0 |
+
+  16K x 8: **315.1** aggregate (57.3 per stream, TTFT 1.06 s). 64K x 4: **212.0** aggregate (70.8
+  per stream, TTFT 0.77 s). The 130K cell is the low one, and it is also the cell with the lowest
+  MTP acceptance (1.65 accepted/step against 1.72-1.81 elsewhere). Canary t3 read 131.8 there.
+  Each cell is one prompt and one 128-token generation, so the decode rate moves with how well
+  that one prompt drafts. Read the curve as flat. Files:
+  `bench/baselines/depth/qwen4-35b-code-v0.34.0-depth-{c1,c8,c4}-prewarm-20261204.json`.
+- **Code tests** (spawn A, `run_codetests.py --modes think,nothink --samples 2 --top-k 20
+  --max-tokens 81920`, harness default temperature 0.6 and top_p 0.95, think mode at the
+  template default `high`):
+
+  | | think, full passes | think, mean tests | nothink, full passes | nothink, mean tests |
+  |---|---|---|---|---|
+  | 7 easier tasks | **14/14** | 100% | 9/14 | 50-100% |
+  | `date_math` | 0/2 | 78.6% | 0/2 | 7.1% |
+  | `json_strict` | 0/2 | 14.3% | 0/2 | 14.3% |
+  | `mini_scheme` | 0/2 | 10.7% | 0/2 | 0.0% |
+  | `regex_engine` | 0/2 (2 truncated) | 0.0% | 0/2 (1 truncated) | 3.8% |
+
+  The seven easier tasks are `cron_next`, `expr_eval`, `log_stats`, `retry_decorator`,
+  `shopping_cart`, `todo_repo` and `ttl_cache`.
+  - **3 of 44 samples hit the 81,920 cap.** All three are `regex_engine`. Both think samples were
+    still reasoning at the cap and never reached content. The nothink one wrote its deliberation
+    into `content`, ending "OK, let me use 10^7 as the threshold. FINAL ANSW".
+  - **No repetition loops.** No repeated 200-character shingle and no runaway line in any of the
+    three. The long samples are long deliberation, not a repeating trap.
+  - At the canary's 24K cap, 10 of 22 think samples truncated. At 81,920 no think sample outside
+    `regex_engine` did; `mini_scheme` think used 68K tokens on average.
+  - **On the hard set it trails Flash-Next.** At the same cap Flash-Next read
+    91.1 / 66.1 / 53.6 / 50.0% on `date_math` / `json_strict` / `mini_scheme` / `regex_engine`
+    (4 samples, `medium` effort, `docs/hard-code-tasks.md`). Here it is 78.6 / 14.3 / 10.7 / 0.0%
+    on 2 samples. With samples this small, treat it as a direction, not a margin.
+  - Nothink mode fails easy tasks too: `expr_eval/nothink-s1` ended its turn 270 tokens in, with
+    the code fence closed, and scored 0/18. Use thinking for code.
+  - Results: `bench/results/qwen4-35b-code-live-20261204/A/codetests-summary.md`.
+
+**Against the two neighbours** (v0.34.0 rows, one spawn each):
+
+| | serial | conc=8 | conc=16 | conc=32 | 1 stream at 130K | 16K x 8 | 64K x 4 |
+|---|---|---|---|---|---|---|---|
+| `qwen4-35b-code` (live spawn B) | 119.4 | 377.8 | 479.5 | 586.8 | 119.8 | 315.1 | 212.0 |
+| `qwen3.6-35b-code` | 150.2 | 671.4 | 986.9 | 1562.9 | 140.4 | 608.7 | 297.7 |
+| `qwen3.8-flash-next-vllm` | 60.8 | 244.9 | 242.8 | 461.6 | 61.7 | 169.9 | 144.5 |
+
+Against Flash-Next it is 1.96x serial, 1.54x at conc=8, 1.97x at conc=16, 1.27x at conc=32 and
+1.94x at 130K. The window is 4x longer (1M against 262K), the weights are FP8 against W4A16, and
+the host-RAM footprint is a little smaller. Against `qwen3.6-35b-code` it gets the 1M window and
+a flat depth curve. The 35B-code is capped at 131K and its own rate falls from 167 at 2K to 140
+at 130K.
+
+**Open question: why it batches so much worse than `qwen3.6-35b-code`.** Both models have about
+3B active parameters. Even so, `qwen3.6-35b-code` pulls away as concurrency rises: 79% of its rate serial, 56% at conc=8, 49% at conc=16 and 38% at conc=32 (live spawn B against the 35B-code's v0.34.0 row, one spawn each). The
+cause has not been established. Candidates, none tested:
+
+- the default (MI300X) MoE tile config on 256 experts. The startup log says
+  `Using default MoE config ... E=64,N=512,...` for both models, but this one routes over 4x as
+  many experts;
+- `--max-num-seqs 32` and `--max-num-batched-tokens 8192`;
+- the QSA and gated-delta-net layer mix, against the 35B's attention.
+
+If you tune one, tune it under real inference load. The dense-FP8 tile sweep in the root
+`CLAUDE.md` is the warning about doing it in isolation.
+
+**Vision:** the checkpoint has a vision tower. The profile turns it off with
+`--language-model-only`. Canary arm t6 ran it with `--limit-mm-per-prompt '{"image": 4, "video": 0}'`
+and read a synthetic image correctly: shapes, colours and left/right placement, in both thinking
+modes. Vision throughput was never measured, so it does not ship. To turn it on, swap those two
+flags.
+
+**Known oddities:**
+
+- With an image and `enable_thinking: false`, the canary's one probe wrote a
+  "Thinking Process: ..." preamble into `content` with 0 reasoning tokens. Text-only output has
+  been clean. n=1, vision only.
+- With thinking off, the model sometimes deliberates in `content` (seen on
+  `regex_engine/nothink-s0`, which wrote 81,920 tokens of reasoning-style prose there). It can
+  also stop very early with valid-looking code: `expr_eval/nothink-s1` stopped at 270 tokens.
+  Both are model behaviour under `enable_thinking: false`, not a parser fault: the think-mode
+  split was clean on every sample.
+- The router does not proxy `/tokenize`; it returns 404 there. The token-ID check has to go to
+  the backend port.
+- The startup log names no attention backend for the QSA layers. The lines it does print are
+  `Using Triton/FLA GDN prefill kernel` and `GDN spec decode kernel: cuda`. The attention block
+  size is set to 576 tokens to match the mamba page size.
 
 ---
 
@@ -880,7 +1099,7 @@ pressure at long contexts with 4 concurrent streams; speedup recovers at conc=16
 
 **Aliases:** `gemma4-vllm`, `gemma4-concurrent`
 
-**Backend:** vLLM 0.26.0 (`docker.io/vllm/vllm-openai-rocm:v0.26.0`), BF16 safetensors.
+**Backend:** vLLM 0.34.0 (`docker.io/vllm/vllm-openai-rocm:v0.34.0`) since 2026-11, BF16 safetensors, stock KV sizing (no margin patch). The notes below were written on 0.26.0 and are history.
 **Model path:** `/mnt/models/llm/google/gemma-4-26B-A4B-it`
 **VRAM:** 122.7 GB across 4 GPUs — nearly fills all 128 GB. Profile is exclusive; cannot
 co-load with any other model. The large VRAM footprint is the model weights (49 GB BF16)
@@ -962,7 +1181,7 @@ dynamics at that concurrency level.
 
 **Aliases:** `gemma4-fp8`, `gemma4-fast-vllm`
 
-**Backend:** vLLM 0.26.0 (`docker.io/vllm/vllm-openai-rocm:v0.26.0`), FP8-Dynamic weights.
+**Backend:** vLLM 0.34.0 (`docker.io/vllm/vllm-openai-rocm:v0.34.0`), FP8-Dynamic weights. Not canaried on 0.34; `GPU_MAX_HW_QUEUES=1` added 2026-11-27, unmeasured here.
 **Model path:** `/mnt/models/llm/RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic`
 **VRAM:** ~26 GB FP8 weights + BF16 KV cache across 4 GPUs.
 

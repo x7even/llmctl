@@ -43,7 +43,7 @@ models:
       podman run --rm
         -v __LLMSTACK_DIR__/.vllm-cache:/root/.cache/vllm
         --entrypoint=""
-        docker.io/vllm/vllm-openai-rocm:v0.26.0
+        docker.io/vllm/vllm-openai-rocm:v0.34.0
         vllm serve /models/x
         --tensor-parallel-size 4
         --enable-expert-parallel
@@ -291,7 +291,7 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     text = (REPO / "config" / "models.yaml").read_text()
     _, profiles, _ = cfg.split_profiles(text)
     names = [n for n, _ in profiles]
-    assert len(names) == 14, names
+    assert len(names) == 15, names
     req = llmhw.parse_requires(text)
     missing = [n for n in names if n not in req]
     assert not missing, f"profiles without metadata.requires: {missing}"
@@ -311,6 +311,9 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     assert req["gemma4-26b-q8"]["min_gpus"] == 1 and req["gemma4-12b-q4"]["min_gpus"] == 1
     for k in ("qwen3.6-35b-code", "qwen3.6-35b-128k-nomtp", "qwen3.6-35b-fast"):
         assert req[k]["gpus"] == [2, 4] and not req[k].get("estimate")
+    # Qwen4-35B: TP4+EP only as measured, pinned PLE table like Flash-Next
+    assert req["qwen4-35b-code"]["gpus"] == [4] and not req["qwen4-35b-code"].get("estimate")
+    assert req["qwen4-35b-code"]["host_ram_gib"] == 96
 
 
 # ── Host RAM ────────────────────────────────────────────────────────────────
@@ -612,6 +615,182 @@ def test_every_vllm_profile_sets_use_model_name_to_its_served_model_name():
         elif got != served.group(1):
             problems.append(f"{name}: useModelName={got!r} != --served-model-name={served.group(1)!r}")
     assert not problems, "; ".join(problems)
+
+
+def test_every_vllm_profile_pins_one_image_and_the_right_capture_form():
+    """Mandatory item 2 as it reads on vLLM 0.34, plus the single-pin policy.
+
+    On 0.34 (Model Runner V2) the legacy `--cudagraph-capture-sizes 1 2 4 8 16 32` resolves
+    as written without speculative decoding, but under MTP it captures decode graphs for
+    request sizes {1,2,3,6} only (docs/upgrade-plan-2026-11.md, Phase 1). So an MTP profile
+    must carry the explicit `--compilation-config` with `decode_cudagraph_capture_request_sizes`
+    and must not also carry the legacy flag; every other profile keeps the legacy flag.
+    """
+    import json
+    import shlex
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    images, problems = set(), []
+    for name, prof in models.items():
+        cmd = prof.get("cmd", "")
+        if "vllm serve" not in cmd:
+            continue
+        toks = shlex.split(cmd.replace("\n", " "))
+        images.update(t for t in toks if t.startswith("docker.io/vllm/vllm-openai-rocm:"))
+        mtp = "--speculative-config" in toks
+        legacy = "--cudagraph-capture-sizes" in toks
+        comp = toks[toks.index("--compilation-config") + 1] if "--compilation-config" in toks else None
+        if mtp:
+            if legacy:
+                problems.append(f"{name}: MTP profile still passes --cudagraph-capture-sizes")
+            if comp is None:
+                problems.append(f"{name}: MTP profile has no --compilation-config")
+                continue
+            cfg = json.loads(comp)  # must be one valid JSON argv token
+            if not cfg.get("decode_cudagraph_capture_request_sizes"):
+                problems.append(f"{name}: --compilation-config lacks decode request sizes")
+        elif not legacy and comp is None:
+            problems.append(f"{name}: no explicit capture sizes (18+ min startup)")
+    assert len(images) == 1, f"vLLM profiles name {len(images)} images: {sorted(images)}"
+    assert not problems, "; ".join(problems)
+
+
+def test_every_vllm_profile_sets_gpu_max_hw_queues_1():
+    """Mandatory item 5 on every live vLLM profile, not only the commented template.
+
+    Without `-e GPU_MAX_HW_QUEUES=1` a gfx1201 container can draw the slow decode band
+    and serve at about half speed with nothing in the logs. On 0.34 leaving it unset or
+    at 2 gave the slow band, -35% serial (docs/upgrade-plan-2026-11.md, Phase 1 A4).
+    `gemma4-26b-fp8` lacked it until 2026-11-27 while the docs said every profile had it.
+    """
+    import shlex
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    missing = []
+    for name, prof in models.items():
+        cmd = prof.get("cmd", "")
+        if "vllm serve" not in cmd:
+            continue
+        toks = shlex.split(cmd.replace("\n", " "))
+        pairs = {(a, b) for a, b in zip(toks, toks[1:])}
+        if ("-e", "GPU_MAX_HW_QUEUES=1") not in pairs:
+            missing.append(name)
+    assert not missing, f"vLLM profiles without -e GPU_MAX_HW_QUEUES=1: {missing}"
+
+
+def test_vllm_source_patches_exist_and_match_the_pinned_image():
+    """A bind-mounted vLLM source file is tied to the exact image it was cut from.
+
+    `config/patches/vllm-vX.Y.Z/<file>` replaces a module inside the image (today the
+    KV margin patch: v0.34.0 `extensible_kv_cache.py` + upstream PR #69994 + a 1 GiB
+    floor, docs/upgrade-plan-2026-11.md Phase 3c). Mounted over a different image it
+    would shadow newer code with old, which is worse than either. So:
+      - the mounted file must exist in the repo (a missing source makes podman create an
+        empty directory and the container fail to import vLLM);
+      - the profile's image tag must equal the version in the patch directory name, so an
+        image bump fails here until the patch is dropped or re-validated;
+      - no PYTORCH_*ALLOC_CONF env alongside it: the backport defers to any
+        expandable_segments value in env, which would change what was tested.
+    """
+    import shlex
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    problems, seen = [], 0
+    for name, prof in models.items():
+        cmd = prof.get("cmd", "")
+        toks = shlex.split(cmd.replace("\n", " "))
+        images = [t for t in toks if t.startswith("docker.io/vllm/vllm-openai-rocm:")]
+        for a, b in zip(toks, toks[1:]):
+            if a != "-v":
+                continue
+            # vllm-v0.34.0/ and vllm-v0.34.0-<name>/ (e.g. -qwen4moe) both pin v0.34.0
+            m = re.match(r"__LLMSTACK_DIR__/(config/patches/vllm-(v\d+\.\d+\.\d+)(?:-[^/]+)?/[^:]+):", b)
+            if not m:
+                continue
+            seen += 1
+            rel, ver = m.group(1), m.group(2)
+            if not (REPO / rel).is_file():
+                problems.append(f"{name}: mounted patch {rel} is not in the repo")
+            if images != [f"docker.io/vllm/vllm-openai-rocm:{ver}"]:
+                problems.append(f"{name}: patch from vllm-{ver} mounted on image {images}; "
+                                "drop or re-validate the patch for the new image")
+            if not b.endswith(":ro"):
+                problems.append(f"{name}: patch mount {b} is not read-only")
+            alloc = [t for t in toks if re.match(r"PYTORCH_(HIP_|CUDA_)?ALLOC_CONF=", t)]
+            if alloc:
+                problems.append(f"{name}: {alloc} set alongside the KV margin patch")
+    assert seen, "no profile mounts a config/patches file; update or remove this test"
+    assert not problems, "; ".join(problems)
+
+
+def test_kv_margin_patch_is_on_exactly_the_validated_profiles():
+    """Phase 3c validated the patch on three profiles only. gemma4 stays stock on
+    purpose (upstream's failures, #69471, were a Gemma 4 test); the rest are untested.
+    Widening the set should be a deliberate edit here, with spawns behind it."""
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    got = sorted(n for n, p in models.items()
+                 if "config/patches/vllm-v0.34.0/extensible_kv_cache.py" in p.get("cmd", ""))
+    assert got == ["qwen3.6-35b-code", "qwen3.8-27b-code", "qwen3.8-flash-next-vllm"], got
+
+
+QWEN4_PATCH = "config/patches/vllm-v0.34.0-qwen4moe/patched"
+SITE_PACKAGES = "/usr/local/lib/python3.12/dist-packages"
+
+
+def test_qwen4moe_backport_is_on_exactly_the_validated_profile():
+    """The qwen4_moe backport (vllm#71659, Python-only) was canaried and live-validated
+    on one profile. Widening the set should be a deliberate edit here, with spawns behind
+    it (docs/qwen4-35b-bringup.md)."""
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    got = sorted(n for n, p in models.items() if QWEN4_PATCH in p.get("cmd", ""))
+    assert got == ["qwen4-35b-code"], got
+
+
+def test_qwen4moe_backport_mounts_all_16_files_or_none_at_the_right_targets():
+    """The backport's registries import its new modules, so a partial mount fails at
+    import (config/patches/vllm-v0.34.0-qwen4moe/README.md: "Mount all 16 files or none").
+    A typo'd target shadows nothing and fails silently, so every mount must land on the
+    same relative path under the image's site-packages."""
+    import shlex
+    import yaml
+
+    want = sorted(str(p.relative_to(REPO / QWEN4_PATCH))
+                  for p in (REPO / QWEN4_PATCH).rglob("*.py"))
+    assert len(want) == 16, want
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    problems = []
+    for name, prof in models.items():
+        toks = shlex.split(prof.get("cmd", "").replace("\n", " "))
+        got = []
+        for a, b in zip(toks, toks[1:]):
+            if a != "-v" or QWEN4_PATCH not in b:
+                continue
+            src, dst, mode = b.split(":")
+            rel = src.split(QWEN4_PATCH + "/", 1)[1]
+            got.append(rel)
+            if dst != f"{SITE_PACKAGES}/{rel}":
+                problems.append(f"{name}: {rel} mounted at {dst}")
+            if mode != "ro":
+                problems.append(f"{name}: {rel} not read-only")
+        if got and sorted(got) != want:
+            problems.append(f"{name}: mounts {len(got)} of the 16 backport files")
+    assert not problems, "; ".join(problems)
+
+
+def test_configure_substitutes_the_patch_mount_placeholder():
+    """scripts/configure must turn the patch mount into an absolute host path too."""
+    src = (REPO / "config" / "models.yaml").read_text()
+    out, _ = cfg.patch(src, _hw(4), "/opt/llmstack")
+    assert "__LLMSTACK_DIR__" not in out
+    assert ("-v /opt/llmstack/config/patches/vllm-v0.34.0/extensible_kv_cache.py:"
+            "/usr/local/lib/python3.12/dist-packages/vllm/v1/worker/extensible_kv_cache.py:ro") in out
 
 
 def test_shipped_config_ships_placeholders_not_a_configured_path():

@@ -1,0 +1,72 @@
+{
+ "passed": 2,
+ "total": 13,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_rollovers_and_strictness",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  },
+  {
+   "test": "test_field_syntax_steps_and_lists",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  },
+  {
+   "test": "test_names_case_insensitive_and_mixed",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  },
+  {
+   "test": "test_day_of_week_zero_and_seven_are_sunday",
+   "ok": true
+  },
+  {
+   "test": "test_dom_dow_or_vs_and_rule",
+   "ok": false,
+   "err": "AssertionError: '0 12 13 * fri': got [datetime.datetime(2024, 1, 5, 12, 0), datetime.datetime(2024, 1, 12, 12, 0), datetime.datetime(2024, 1, 13, 12, 0), datetime.datetime(2024, 1, 19, 12, 0), datetime.datetime(2024, 1, 26, 12, 0), datetime.datetime(2024, 1, 5, 12, 0)], want [datetime.datetime(2024,"
+  },
+  {
+   "test": "test_month_lengths_and_leap_years",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  },
+  {
+   "test": "test_search_horizon_and_lookup_error",
+   "ok": false,
+   "err": "AssertionError: '0 0 30 2 *' after datetime.datetime(2096, 3, 1, 5, 5, 5): raised Timeout, expected LookupError"
+  },
+  {
+   "test": "test_invalid_structure_ranges_and_steps",
+   "ok": false,
+   "err": "AssertionError: expected ValueError: '* * * * *\\n' -> returned datetime.datetime(2024, 1, 1, 0, 1); '\\n* * * * *' -> returned datetime.datetime(2024, 1, 1, 0, 1); '* * * * *\\r' -> returned datetime.datetime(2024, 1, 1, 0, 1); '*\\t* * * *\\r' -> returned datetime.datetime(2024, 1, 1, 0, 1); '* * * * *"
+  },
+  {
+   "test": "test_invalid_number_tokens_names_and_chars",
+   "ok": false,
+   "err": "AssertionError: expected ValueError: '* * * * fr\u0131' -> returned datetime.datetime(2024, 1, 5, 0, 0); '* * * * \u017fun' -> returned datetime.datetime(2024, 1, 7, 0, 0); '* * * \u017fep *' -> returned datetime.datetime(2024, 9, 1, 0, 0)"
+  },
+  {
+   "test": "test_validation_fuzz_against_independent_checker",
+   "ok": true
+  },
+  {
+   "test": "test_random_expressions_and_chains_vs_oracle",
+   "ok": false,
+   "err": "AssertionError: case 15: '*,27,*\\t4-14\\t*/15,8,19\\t05,*\\t*,Sat,*' after datetime.datetime(1993, 2, 27, 0, 33): got datetime.datetime(1993, 2, 8, 4, 0), want datetime.datetime(1993, 3, 1, 4, 0)"
+  },
+  {
+   "test": "test_random_day_logic_across_centuries_vs_oracle",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  },
+  {
+   "test": "test_performance_sparse_expressions",
+   "ok": false,
+   "err": "Timeout: test timed out (10s)"
+  }
+ ]
+}

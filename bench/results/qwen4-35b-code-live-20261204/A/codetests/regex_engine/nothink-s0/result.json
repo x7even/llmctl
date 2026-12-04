@@ -1,0 +1,74 @@
+{
+ "passed": 0,
+ "total": 13,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_api_and_examples",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_classes_escapes_anchors",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_priority_and_laziness",
+   "ok": false,
+   "err": "AssertionError: search('a|ab', 'ab'): expected ((0, 1), (), ((0, 1, 'a'),), ((0, 1),)), got ((-1, -1), (), ((-1, -1, None),), ((-1, -1),))"
+  },
+  {
+   "test": "test_capture_semantics",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_empty_iteration_loops",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_invalid_patterns",
+   "ok": false,
+   "err": "AssertionError: compile('a{2}{3}'): raised TypeError, expected ValueError"
+  },
+  {
+   "test": "test_strict_dialect_rejections",
+   "ok": false,
+   "err": "AssertionError: compile('a{'): raised IndexError, expected ValueError"
+  },
+  {
+   "test": "test_random_captures_diff",
+   "ok": false,
+   "err": "AssertionError: search('ab', 'bbbabbb'): expected ((3, 5), (), ((3, 5, 'ab'),), ((3, 5),)), got ((-1, -1), (), ((-1, -1, None),), ((-1, -1),))"
+  },
+  {
+   "test": "test_random_empty_loops_diff",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_random_classes_anchors_diff",
+   "ok": false,
+   "err": "TypeError: cannot unpack non-iterable NoneType object"
+  },
+  {
+   "test": "test_random_syntax_validity",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_scale_memoisation",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  },
+  {
+   "test": "test_long_input_no_recursion",
+   "ok": false,
+   "err": "NotImplementedError: Need CPS-style matcher"
+  }
+ ]
+}

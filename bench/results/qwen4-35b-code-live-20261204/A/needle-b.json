@@ -1,0 +1,37 @@
+{
+  "model": "qwen4-35b-code",
+  "url": "http://127.0.0.1:8080/v1/chat/completions",
+  "label": "qwen4-35b-code live A 512K",
+  "words_per_token": 0.9975429975429976,
+  "retrieved": 3,
+  "total": 3,
+  "rows": [
+    {
+      "depth": 524288,
+      "depth_actual": 523009,
+      "position": 0.1,
+      "vault": "Riptide",
+      "code": "KRR-5064-XEP",
+      "response": "KRR-5064-XEP",
+      "hit": true
+    },
+    {
+      "depth": 524288,
+      "depth_actual": 523011,
+      "position": 0.5,
+      "vault": "Perihelion",
+      "code": "EDK-5777-ZNW",
+      "response": "EDK-5777-ZNW",
+      "hit": true
+    },
+    {
+      "depth": 524288,
+      "depth_actual": 523009,
+      "position": 0.9,
+      "vault": "Icarus",
+      "code": "KKD-3578-YWR",
+      "response": "KKD-3578-YWR",
+      "hit": true
+    }
+  ]
+}

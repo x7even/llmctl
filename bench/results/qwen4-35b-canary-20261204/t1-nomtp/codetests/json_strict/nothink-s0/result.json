@@ -1,0 +1,74 @@
+{
+ "passed": 5,
+ "total": 14,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_values",
+   "ok": true
+  },
+  {
+   "test": "test_number_values",
+   "ok": true
+  },
+  {
+   "test": "test_number_errors_pos",
+   "ok": true
+  },
+  {
+   "test": "test_string_values",
+   "ok": false,
+   "err": "JSONError: Unterminated string"
+  },
+  {
+   "test": "test_string_errors_pos",
+   "ok": false,
+   "err": "AssertionError: '\"\\\\u\"': pos 4, expected 3"
+  },
+  {
+   "test": "test_structure_whitespace_trailing_pos",
+   "ok": true
+  },
+  {
+   "test": "test_duplicate_keys",
+   "ok": false,
+   "err": "JSONError: Expecting ':' delimiter"
+  },
+  {
+   "test": "test_depth_limit_ok",
+   "ok": false,
+   "err": "RecursionError: maximum recursion depth exceeded"
+  },
+  {
+   "test": "test_depth_limit_exceeded",
+   "ok": false,
+   "err": "AssertionError: '[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[': raised RecursionError: maximum recursion depth exceeded, expected JSONError"
+  },
+  {
+   "test": "test_error_api",
+   "ok": false,
+   "err": "RecursionError: maximum recursion depth exceeded"
+  },
+  {
+   "test": "test_no_json_module_no_eval",
+   "ok": true
+  },
+  {
+   "test": "test_differential_valid",
+   "ok": false,
+   "err": "JSONError: Expecting ',' delimiter"
+  },
+  {
+   "test": "test_differential_mutations",
+   "ok": false,
+   "err": "JSONError: Unterminated string"
+  },
+  {
+   "test": "test_performance_scale",
+   "ok": false,
+   "err": "JSONError: Invalid control character"
+  }
+ ]
+}
