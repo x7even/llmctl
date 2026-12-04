@@ -870,7 +870,8 @@ models:
   # MTP num_speculative_tokens 1, NOT the recipe's 3: one spawn per arm on medium-256,
   # MTP=1 117.6 / 379.3 / 484.4 / 610.3 tok/s (serial / conc=8 / 16 / 32) against MTP=3
   # 112.0 / 315.3 / 377.7 / 437.4. 0.34 re-runs the single MTP layer for every extra
-  # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3). No-MTP wins
+  # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3).
+  # MTP=2 (live, one spawn) 119.9 / 365.6 / 443.4 / 509.8, acceptance 48.5%. No-MTP wins
   # only at conc=32 (637.9). --compilation-config capture lists as on every MTP profile.
   # --max-model-len -1 resolves to the native 1,048,576; KV pool 1,150,917 tokens.
   # No KV margin patch here (one canary spawn, no throughput sweep behind its +6.3% pool).
