@@ -13,9 +13,13 @@ On `medium-256` it beats Flash-Next everywhere and sits below `qwen3.6-35b-code`
 (39% of it at conc=32). Its decode rate barely changes with depth: about 86-89 tok/s from 2K to 519K
 without MTP, and 122-148 with MTP.
 
-**It is a canary only.** No profile in `config/models.yaml` uses it. Every figure below comes from
-**one spawn per arm**, and none of the spawns is band-classified. `llmband` has no Qwen4 baseline,
-so the step rates were recorded and not judged.
+**It shipped as `qwen4-35b-code`** (aliases `qwen4`, `qwen4-35b`) on the canary's t3 argv: MTP=1
+and `--compilation-config` capture, with no KV margin patch. Two live spawns through llama-swap
+validated the shipped profile; see [Live validation](#live-validation-of-the-shipped-profile-2026-12-04)
+at the end. The per-profile notes are in `docs/models.md`.
+
+The canary sections below are unchanged. Every canary figure comes from **one spawn per arm**, and
+no canary spawn is band-classified, because `llmband` had no Qwen4 baseline at the time.
 
 The patch is in `config/patches/vllm-v0.34.0-qwen4moe/`; its README has the full per-file table.
 Raw results, scrubbed, are in `bench/results/qwen4-35b-canary-20261204/`, one directory per spawn.
@@ -253,7 +257,7 @@ How to read these results:
   - vLLM 0.34 warns that num_speculative_tokens > 1 reruns the single MTP layer, "which may result
     in lower acceptance rate".
   - MTP=1 accepted 67,724 of 101,583 (66.7%). In t4 the figure was 66,998 of 101,062 (66.3%).
-  - num_spec=2 was **not run**.
+  - num_spec=2 was **not run** in the canary. It was run later as live arm t7 and lost to MTP=1 (see "Live validation").
 - **Legacy capture against `--compilation-config`, with MTP=1:**
   - No measurable difference. Serial reads 120.4 legacy against 117.6 cc (+2.4%, inside one-spawn
     noise). Every concurrent cell is within 1%; at conc=8 the two read 378.0 and 379.3.
@@ -265,7 +269,7 @@ How to read these results:
     per GPU.
   - Correctness passed and the step rate was unchanged (75.41 against 75.35).
   - **No throughput sweep was run on it**, so this is one spawn and only the pool is established.
-- **Cut for budget (about 5 GPU-hours used):** `--max-num-seqs`, num_spec=2, the tuned MoE config,
+- **Cut for budget (about 5 GPU-hours used):** `--max-num-seqs`, num_spec=2 (run later, see below), the tuned MoE config,
   vision throughput, and depth beyond 2K/130K on the tuning arms. Also cut: depth under churn,
   codetests at a 64-96K cap, and codetests on an MTP arm.
 
@@ -337,8 +341,10 @@ and ends in hundreds of `0` characters. The excerpt where it starts:
 - that the hard-set codetest zeros are mostly truncation. The token counts show the cap was hit, but
   correctness above the cap was not measured;
 - that the 42 GiB `Shmem` is the PLE table. This is not a per-allocation trace;
-- that needle retrieval holds on the MTP=1 argv. Needle ran on t1 (no MTP) and t2 (MTP=3), not t3;
-- that the band is fast. There is no baseline;
+- that needle retrieval holds on the MTP=1 argv. Needle ran on t1 (no MTP) and t2 (MTP=3), not t3.
+  *Resolved by the live validation: 10/10 on the shipped MTP=1 profile, out to 1.04M;*
+- that the band is fast. There is no baseline. *Still partly open: the live baseline was
+  calibrated on a spawn that was only believed fast;*
 - that the MTP=1 lead over no-MTP is real. Each arm is one spawn.
 
 ## Open questions
@@ -354,3 +360,90 @@ and ends in hundreds of `0` characters. The excerpt where it starts:
 5. Should a profile carry the KV margin patch? That needs its own spawns and a sweep, and the root
    `CLAUDE.md` rule pins which profiles may mount it.
 6. A `llmband` calibration once a profile exists.
+
+## Live validation of the shipped profile (2026-12-04)
+
+`qwen4-35b-code` was added to the live checkout's `config/models.yaml` and the router was
+restarted. Two spawns followed, both through llama-swap on :8080 and both on the shipped argv. Raw
+results, scrubbed, are in `bench/results/qwen4-35b-code-live-20261204/{A,B}/`.
+
+**Spawn A** (cold compile into the repo `.vllm-cache/`, swap 164 s):
+
+- **Startup:** context 1,048,576; KV pool 1,150,917 tokens (1.10x at the full window); 10.74 GiB of
+  weights per GPU; VRAM 26,899-26,987 MB per GPU; `Shmem` 44,726,336 kB. MemFree was 53.1 GB
+  before the swap and 26.9 GB after.
+- **Kernels:** the log prints `Using TRITON Fp8 MoE backend` with the default-config warning,
+  `Using Triton/FLA GDN prefill kernel` and `GDN spec decode kernel: cuda`, and sets the attention
+  block size to 576. It names no backend for the QSA layers. The four `queue-intercept` warnings
+  in the log were also present in canary t3.
+- **Routing:** `qwen4-35b-code`, `qwen4` and `qwen4-35b` all answer through the router.
+- **Tokenize:** the router does not proxy `/tokenize` (404). On the backend port it returns the
+  README's 36 IDs exactly.
+- **Effort and tools:**
+  - Top-level `low`, `high`, `xhigh` and `none` all work. So do `chat_template_kwargs` off, low,
+    high and xhigh, and `enable_thinking: false`.
+  - `medium`, `max` and top-level `off` are 400, as on the canary. The server was healthy after
+    the probes.
+  - The tool call returned `get_weather({"city":"Paris","unit":"c"})` with `tool_calls`, and the
+    follow-up turn ended `stop`.
+  - Streaming at `low` gave 2 reasoning deltas, then 2 content deltas, then `stop`.
+- **Needle** (`--no-thinking`): 131,072 and 258,000 x 3 positions, 524,288 x 3, and 1,040,000
+  (1,037,456 actual) x 1 gave **10/10**. This closes the canary's gap: needle had not been run on
+  the MTP=1 argv.
+- **Code tests** (`--modes think,nothink --samples 2 --top-k 20 --max-tokens 81920`, harness
+  default temperature 0.6 and top_p 0.95, think at the template default `high`):
+  - **Think mode:** 14/14 full passes on the seven easier tasks. On the hard set it read
+    `date_math` 78.6%, `json_strict` 14.3%, `mini_scheme` 10.7% and `regex_engine` 0.0% mean
+    tests passed, with no full passes.
+  - **Nothink mode:** 9/14 full passes on the easier tasks, and 0-14% on the hard set.
+  - **3 of 44 samples truncated**, all `regex_engine` (both think samples and nothink-s0). The
+    think samples were still reasoning at 81,920 tokens.
+  - **No repetition loops.** Each truncated sample was checked for repeated 200-character
+    shingles and runaway lines; none was found, so the length is deliberation. The canary's
+    `cron_next` digit-string trap did not recur (`cron_next` think 2/2 full passes).
+  - Raising the cap from 24K to 81,920 turned the canary's hard-set truncations into answers on
+    `date_math`, `json_strict` and `mini_scheme`, but mostly wrong ones. Flash-Next at the same
+    cap read 91.1 / 66.1 / 53.6 / 50.0% (`docs/hard-code-tasks.md`, 4 samples, `medium` effort).
+    That is a direction, not a margin.
+- **Band calibration:** `scripts/llmband --calibrate` gave 75.27 steps/s, 131.1 tok/s, 1.741
+  accepted/step and mem_busy 27%. **Spawn A was only believed to be fast:** no Qwen4 spawn has
+  been seen in a slow band to compare against. Its step rate matches canary t3, t4 and t5
+  (75.35-75.43). The baseline is in the gitignored `config/band-baselines.json`, so it is local to
+  this machine.
+
+**Spawn B** (fresh container after `llmctl unload`, warm cache, swap 114 s; KV pool 1,152,061; `Shmem`
+44,730,896 kB):
+
+- **Band:** **fast** against spawn A's baseline, both before the sweep (75.43 steps/s, mem_busy
+  28%) and after it (75.35, 28%). The `amd-smi` umc sampler over the sweep and depth run read a
+  22.0% mean (median 24%) while gfx_activity was at or above 90%.
+- **`medium-256`** (`--no-thinking --requests 128 --serial-n 8`): serial 119.4, c1 118.5,
+  c2 189.6, c4 264.1, c8 377.8, c16 479.5, c32 586.8. That is within 2% of canary t3 at every
+  level up to conc=16, and 3.9% below it at conc=32. Session-wide MTP acceptance was 66.5%.
+- **Depth** (`--prewarm`, single stream): 2K 125.2, 16K 129.1, 64K 131.2, 130K 119.8, 258K 127.3,
+  519K 123.0. 16K x 8 gave 315.1 aggregate and 64K x 4 gave 212.0.
+  - Against canary t1 (no MTP), those two fleet cells are +12% and +5%.
+  - The 130K cell's 119.8 is below canary t3's 131.8. It also has the lowest acceptance of the
+    curve (1.65 accepted/step against 1.72-1.81), and each cell is one 128-token generation.
+
+**MTP=2 (arm t7, side port :9234, canary launcher, one spawn, `medium-256` only).** It started
+in 158 s. KV pool 1,125,593 tokens.
+
+| | serial | c1 | c2 | c4 | c8 | c16 | c32 |
+|---|---|---|---|---|---|---|---|
+| t7 MTP=2 | 119.9 | 121.1 | 169.3 | 259.5 | 365.6 | 443.4 | 509.8 |
+| live spawn B, MTP=1 | 119.4 | 118.5 | 189.6 | 264.1 | 377.8 | 479.5 | 586.8 |
+
+- Acceptance was 82,449 of 169,888 drafted (48.5%): 65.9% at position 0 and 31.1% at position 1.
+- The llmband readout after the sweep was 65.67 steps/s at 2.048 accepted/step.
+- MTP=2 ties MTP=1 serially and loses 3% at conc=8, 8% at conc=16 and 13% at conc=32, so MTP=1
+  stays. This closes the canary's "num_spec=2 was not run".
+
+**Answers to the canary's open questions:**
+
+- **Q3, num_spec=2 and the depth curve on MTP=1:** both measured above. MTP=2 loses to MTP=1 from conc=2 up, and the MTP=1 depth curve is flat at 120-131 tok/s from 2K to 519K.
+- **Q4, codetests at a high cap on MTP=1:** measured above.
+- **Q6, a `llmband` calibration:** done, with the caveat above.
+- **Q1, the image "Thinking Process" preamble:** still open. Vision is off in the profile.
+- **Q2, the batching gap:** still open, with the same next arms.
+- **Q5, the KV margin patch:** still open.
