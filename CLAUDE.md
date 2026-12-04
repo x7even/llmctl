@@ -188,6 +188,29 @@ Rules:
 - Evidence is moderate: 15 clean spawns across all arms, only 6 of them at floor 1, one spawn per
   arm on the 35B and no 35B throughput sweep. The patched pools were measured with the canary
   file (the shipped file plus two log lines). Details: `docs/upgrade-plan-2026-11.md` Phase 3c.
+- `qwen4-35b-code` does not carry it. One canary spawn measured +6.3% pool on it with no
+  throughput sweep behind that.
+
+### Qwen4 backport patch — one profile, v0.34.0 only
+
+The v0.34.0 image cannot load Qwen4-35B-A3B (`model_type: qwen4_moe`) by itself. `qwen4-35b-code`
+bind-mounts the 16 files under `config/patches/vllm-v0.34.0-qwen4moe/patched/`, all `:ro`, over
+the same paths in the image's `/usr/local/lib/python3.12/dist-packages/`. They are a Python-only
+backport of upstream vllm#71659. It covers the arch alias onto the image's existing
+`qwen4_exp` model code (the Flash-Next family), the config adapter, and the `qwen4` tokenizer,
+renderer, reasoning parser and tool parser. Nothing compiled changes. The file table and every
+adapted hunk are listed in that directory's `README.md`. Rules:
+- **v0.34.0 only.** `tests/test_configure.py` fails if the mounts sit on any other image.
+- **Mount all 16 files or none, at matching targets.** The registries import the new modules, so
+  a partial mount fails at import. A target with a typo shadows nothing and fails silently. The
+  test checks the file set, each target path and `:ro`, and it pins the profile set to
+  `qwen4-35b-code`.
+- **Drop it** when a pinned release that contains vllm#71659 is adopted. Delete the 16 `-v`
+  lines and the directory, then re-run the needle and codetests checks against the stock code.
+- **Do not edit a patched file without re-running `bench/needle_check.py`** out to at least
+  524K, plus the tokenize/effort/tool checks in `docs/qwen4-35b-bringup.md`. A wrong config
+  adapter or renderer can still serve fluent text.
+- It composes with the KV margin patch (a different file), but no profile carries both.
 
 ### AWQ + expert-parallel = hard crash
 
@@ -299,6 +322,7 @@ See `tui/CLAUDE.md` for architecture and coding conventions.
 | `qwen3.8-flash-next` | llama-server (Vulkan) | ~81 GB | 6B (MoE, 125B) | UD-IQ4_XS GGUF, custom llama.cpp fork; single-user |
 | `qwen3.8-flash-next-vllm` | vLLM TP4+EP (v0.34.0; was a nightly pin) | ~19 GB/GPU + ~48 GB pinned PLE in host RAM (~96 GB host RAM recommended) | 6B (MoE, 125B) | W4A16 INT4 + FP8 PLE; **vision on** (images capped at 4,096 tokens, 4 per prompt); 262K ctx, **medium effort by default** (xhigh runs away); 55.5 tok/s serial (**intermittent single-stream latency tail, cause not established** -- see `docs/models.md`), 204 @ conc=8, 251 @ conc=16, 460 @ conc=32, flat ~55 out to 258K; gained `GPU_MAX_HW_QUEUES=1` on 2026-10-19 (worth 1.66x on long generations; at `medium-256` it moved conc=8 only, from 140.1-181.5 to 204.1/204.3, and conc=16/32 are inside the unflagged spread); needs `--ulimit memlock=-1:-1` and all 4 GPUs; exclusive VRAM. **v0.34: 60.8 serial, 245 @ conc=8, 462 @ conc=32, 61.7 at 130K; KV pool ~553K tokens with the KV margin patch (~394K stock same day; 589,824 on the nightly)** |
 | `qwen3.8-flash-next-vllm-text` | vLLM TP4+EP (v0.34.0) | as above | 6B (MoE, 125B) | Same profile with the vision tower off (`--language-model-only`, as shipped before 2026-11-20); for pure-text fleets, where the vision canary measured text ~4.5% faster at conc=8 and ~11% at conc=16 (one spawn pair). Alias `flash-next-vllm-text`; exclusive VRAM with the vision profile, so switching is a full respawn |
+| `qwen4-35b-code` ✓ | vLLM TP4+EP + MTP=1 (v0.34.0 + Qwen4 backport) | ~27 GB/GPU + ~42 GB pinned PLE in host RAM (~96 GB host RAM) | 3B (MoE, 35B) | Qwen4-35B-A3B FP8, thinking on (model default `high`; levels xhigh/high/low/off, `medium` is a 400). **1M context, KV pool 1,150,917 tokens.** Live spawn B: 119.4 serial, 378 @ conc=8, 587 @ conc=32. Flat with depth: 123 tok/s at 519K, 120 at 130K. Needle 10/10 to 1.04M. Batches far worse than `qwen3.6-35b-code` (38% of it at conc=32; cause open). MTP=1, not the card's 3: on 0.34 both 3 and 2 are slower (2 is 13% behind at conc=32, one spawn). Vision off. Exclusive VRAM; `llm-prestart` in front. `docs/models.md`, `docs/qwen4-35b-bringup.md` |
 | `qwen3.6-27b-code` ✓ | vLLM + MTP | ~31 GB + KV | 27B (dense) | Previous-gen dense 27B, restored 2026-10-19; 131K ctx; matches `qwen3.8-27b-code` at `medium-256`, 6-9% behind it at depth |
 | `qwen3.6-35b-code` | vLLM + MTP | ~35 GB | 3B (MoE) | Previous gen, MTP + thinking. **v0.34: 150.2 serial, 1563 @ conc=32, 140.4 at 130K** (was 7.3 on v0.26); **KV pool 1,217,331 tokens with the KV margin patch (1,088,989 stock; one spawn each)** |
 | `qwen3.6-35b-128k-nomtp` ✓ | vLLM + TRITON_ATTN | ~35 GB | 3B (MoE) | **The deep-context profile.** 62 tok/s at 130K serial (vs 33 on `27b-think`), 440 at 16K×8, 231 at 64K×4; no short-prompt cost either (TRITON +3.9% at conc=8, matched n=128) (v0.26). **v0.34: 86.4 at 130K, 103.3 serial** |
@@ -314,7 +338,7 @@ reference set, and `qwen3.6-27b-code` as the previous-generation dense 27B. Olde
 were removed from `config/models.yaml`; restore from git history if needed.
 
 Use aliases for common swaps: `llmctl swap qwen3.8` (→ 27b-code), `llmctl swap 27b-fast`, `llmctl swap 27b-think`,
-`llmctl swap flash-next`, `llmctl swap flash-next-vllm` (text+image), `llmctl swap flash-next-vllm-text`, `llmctl swap gemma4` (→ 26B Q8 vision), `llmctl swap gemma4-vllm` (→ 26B vLLM).
+`llmctl swap flash-next`, `llmctl swap flash-next-vllm` (text+image), `llmctl swap flash-next-vllm-text`, `llmctl swap qwen4` (→ qwen4-35b-code; `qwen4-35b` also works), `llmctl swap gemma4` (→ 26B Q8 vision), `llmctl swap gemma4-vllm` (→ 26B vLLM).
 ✓ = on disk and benchmarked
 
 ---
@@ -710,6 +734,8 @@ bin/llmpanel         TUI binary built by `cd tui && make build` (gitignored, nev
 config/models.yaml   Single source of truth for all model profiles
 config/templates/    Custom Jinja chat templates
 config/patches/vllm-v0.34.0/  KV margin patch (bind-mounted on three profiles) + its diffs against 0.34.0
+config/patches/vllm-v0.34.0-qwen4moe/  Qwen4-35B backport of vllm#71659 (16 files, bind-mounted on qwen4-35b-code only)
+docs/qwen4-35b-bringup.md      Qwen4-35B-A3B: backport, canary arms, live validation of the shipped profile
 tui/                 Go source for llmpanel (Bubbletea)
 bench/               Benchmark scripts + saved baselines
 tests/smoke.sh       Integration smoke test (both backends)

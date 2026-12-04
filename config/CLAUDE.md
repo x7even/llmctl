@@ -59,8 +59,8 @@ Without this, vLLM's default formula generates ~2000 batch sizes to capture.
 At ~5 ms each = 10+ minutes just for graph capture, every startup.
 With 6 explicit sizes = 13 s capture.
 
-**On v0.34.0, MTP profiles use a different form.** The four MTP profiles (`qwen3.8-27b-code`,
-`qwen3.8-27b-fast`, `qwen3.6-27b-code`, `qwen3.6-35b-code`) carry the following in place of the
+**On v0.34.0, MTP profiles use a different form.** The five MTP profiles (`qwen3.8-27b-code`,
+`qwen3.8-27b-fast`, `qwen3.6-27b-code`, `qwen3.6-35b-code`, `qwen4-35b-code`) carry the following in place of the
 legacy flag:
 
 ```yaml
@@ -159,6 +159,22 @@ an intermittent failure. Do not set `PYTORCH_ALLOC_CONF` on these profiles. Do n
 mount to another profile without its own spawns. Drop or re-validate it at the next image bump;
 `tests/test_configure.py` fails if it sits on any image other than v0.34.0, and pins the set of
 patched profiles. If it ever OOMs, set the floor to `2 << 30` in the file, then remove the mount.
+
+`qwen4-35b-code` carries 16 more mounts, the **Qwen4 backport** in
+`config/patches/vllm-v0.34.0-qwen4moe/patched/`. It is a Python-only backport of upstream vllm#71659,
+without which v0.34.0 cannot load `qwen4_moe`. Each file goes over the same relative path under
+`/usr/local/lib/python3.12/dist-packages/`, `:ro`:
+
+```yaml
+-v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/<path>.py:/usr/local/lib/python3.12/dist-packages/vllm/<path>.py:ro
+```
+
+Mount all 16 or none: the registries import the new modules, so a partial set fails at import.
+`tests/test_configure.py` checks that the mounted set equals the files in `patched/`, that each
+target path matches its source and is `:ro`, that the image is v0.34.0, and that only
+`qwen4-35b-code` carries it. Drop it when a pinned release that contains vllm#71659 is adopted.
+Re-run `bench/needle_check.py` after any edit to a patched file. Rules and the file table:
+root `CLAUDE.md` and `config/patches/vllm-v0.34.0-qwen4moe/README.md`.
 
 **Note**: llama-swap v223+ runs cmd without a shell — environment variables are NOT expanded.
 Use `__LLMSTACK_DIR__` as a placeholder in cmd strings; `scripts/configure` replaces it
@@ -446,7 +462,9 @@ Use llama-server (Vulkan) for all GGUF files. Use vLLM for safetensors only.
 ### Pinned host RAM: keep `scripts/llm-prestart` in front of podman
 
 `qwen3.8-flash-next-vllm` pins ~48 GiB of host RAM; started with the page cache full it runs at half
-speed for its whole life. Its `cmd` begins `__LLMSTACK_DIR__/scripts/llm-prestart --need-free-gib 80
+speed for its whole life. `qwen4-35b-code` pins ~42 GiB the same way (its FP8 PLE table) and
+carries the same wrapper. Its half-speed behaviour has not been tested; the wrapper is there as a
+precaution. Its `cmd` begins `__LLMSTACK_DIR__/scripts/llm-prestart --need-free-gib 80
 --keep <model dir> -- podman run ...`. The path must be absolute because llama-swap runs `cmd` without
 a shell, so it takes the `__LLMSTACK_DIR__` placeholder that `scripts/configure` substitutes — the same
 rule as the cache mounts, not an exception to it. Do not remove it, and give any new
@@ -458,6 +476,12 @@ Use `--default-chat-template-kwargs '<json>'` to set server-side template defaul
 (the Qwen3.8-27B profiles use it: `{"reasoning_effort": "medium"}` for the thinking profiles,
 `{"enable_thinking": false}` for `-fast`). It is merged with each request's own
 `chat_template_kwargs`, and the request wins — so clients can still override per call.
+
+`qwen4-35b-code` sets no default and keeps the model's own `reasoning_effort=high`. Qwen4's levels
+are `xhigh`, `high`, `low` and `off`, not the Qwen3.8 set. `medium` and `max` are rejected with HTTP
+400, so do not copy the 27B's `{"reasoning_effort": "medium"}` onto it. Thinking off is
+`{"enable_thinking": false}` or `{"reasoning_effort": "off"}` in `chat_template_kwargs`. As a
+top-level request field, vLLM's schema spells off as `"none"`.
 
 ---
 
@@ -801,6 +825,10 @@ rather than an independent cause. 630 MiB against the 3.8's 638 MiB is the same
 drafter buffer at the same 32768-token chunk. Note also that it fires at **4,096
 tokens** per prompt, not only at 32,768 — depth is not what triggers it, batch
 width is.
+
+`qwen4-35b-code` runs at 8192, as canaried. Its drafter buffer at that size is
+`8192 x (2 x 2048) x 2 bytes = 64 MiB`, an order of magnitude below the failing case. A fresh
+spawn driven straight into 32 concurrent 8K-token prompts has not been tried on it.
 
 **`qwen3.6-35b-code` is still at 32768 and still unmeasured** at that cell. It
 is a 3B-active MoE rather than a 27B dense model, so its drafter buffer has a
