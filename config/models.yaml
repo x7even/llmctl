@@ -854,6 +854,117 @@ models:
         --cudagraph-capture-sizes 1 2 4 8
     cmdStop: podman stop llmstack-vllm-${MODEL_ID}
 
+  # ─── vLLM: Qwen4-35B-A3B FP8 (TP4+EP, MTP=1) ─────────────────────────────
+  # Official Qwen/Qwen4-35B-A3B-FP8 (block FP8, 33 shards). Qwen4 architecture, the same
+  # family as Flash-Next: 40 layers of gated-delta-net + QSA, 256 experts (8 routed + 1
+  # shared), ~3B active, FP8 PLE n-gram table pinned in host RAM, 1-layer MTP head, native
+  # 1,048,576-token context. Full write-up: docs/models.md "Qwen4-35B-A3B" and
+  # docs/qwen4-35b-bringup.md (canary + live validation).
+  # Backport: v0.34.0 cannot load qwen4_moe on its own. The 16 -v lines under
+  # config/patches/vllm-v0.34.0-qwen4moe/patched are a Python-only backport of upstream
+  # vllm#71659 (arch alias, config adapter, qwen4 tokenizer/renderer, reasoning and tool
+  # parsers). Mount all 16 or none; v0.34.0 only (tests/test_configure.py pins both);
+  # drop it when a pinned release that contains vllm#71659 is adopted. Do not edit the
+  # patched files without re-running bench/needle_check.py.
+  # argv = canary arm t3-mtp1 unchanged (bench/results/qwen4-35b-canary-20261204/t3-mtp1).
+  # MTP num_speculative_tokens 1, NOT the recipe's 3: one spawn per arm on medium-256,
+  # MTP=1 117.6 / 379.3 / 484.4 / 610.3 tok/s (serial / conc=8 / 16 / 32) against MTP=3
+  # 112.0 / 315.3 / 377.7 / 437.4. 0.34 re-runs the single MTP layer for every extra
+  # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3). No-MTP wins
+  # only at conc=32 (637.9). --compilation-config capture lists as on every MTP profile.
+  # --max-model-len -1 resolves to the native 1,048,576; KV pool 1,150,917 tokens.
+  # No KV margin patch here (one canary spawn, no throughput sweep behind its +6.3% pool).
+  # No --default-chat-template-kwargs: the model's own default is reasoning_effort=high;
+  # its levels are xhigh/high/low/off (medium and max are rejected with HTTP 400).
+  # Thinking off: chat_template_kwargs {"enable_thinking": false} (or
+  # {"reasoning_effort": "off"}); the top-level request field spells it "none".
+  # Text only (--language-model-only). Vision works (canary t6: shapes, colours and
+  # placement read correctly) but its throughput was never measured. To turn it on,
+  # replace --language-model-only with --limit-mm-per-prompt '{"image": 4, "video": 0}'.
+  # llm-prestart: ~42 GiB of PLE table is pinned in host RAM (Shmem 44.1 GB measured),
+  # as on Flash-Next, so the same page-cache guard sits in front of podman.
+  # Exclusive VRAM (~26.9 GB per GPU at gmu 0.90, all 4 GPUs): unload other models first.
+  # VLLM_ROCM_USE_AITER=0: gfx1201 has no AITER; the backport skipped those paths.
+  qwen4-35b-code:
+    name: "Qwen4-35B-A3B FP8 (vLLM, TP4+EP, MTP)"
+    ttl: 0
+    metadata:
+      requires:
+        gpus: [4]
+        host_ram_gib: 96
+        vram_total_gib: 100
+        note: "measured: TP4+EP, 26.9 GB VRAM per GPU; ~42 GiB PLE table pinned in host RAM and llm-prestart wants 80 GiB free at launch"
+    checkEndpoint: /health
+    concurrencyLimit: 32
+    aliases:
+      - qwen4
+      - qwen4-35b
+    # llama-swap forwards the client's model string upstream; vLLM only
+    # answers to --served-model-name, so without this every alias 404s.
+    useModelName: qwen4-35b-code
+    cmd: |
+      __LLMSTACK_DIR__/scripts/llm-prestart
+        --need-free-gib 80
+        --keep /mnt/models/llm/Qwen4-35B-A3B-FP8
+        --
+      podman run --replace --rm
+        --name llmstack-vllm-${MODEL_ID}
+        --device=/dev/kfd
+        --device=/dev/dri
+        --group-add keep-groups
+        --security-opt seccomp=unconfined
+        --security-opt apparmor=unconfined
+        --ipc=private
+        --shm-size=32g
+        --ulimit memlock=-1:-1
+        --network=host
+        -v /mnt/models/llm:/models:ro
+        -v __LLMSTACK_DIR__/.vllm-cache:/root/.cache/vllm
+        -v __LLMSTACK_DIR__/.triton-cache:/root/.triton/cache
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/config/engram.py:/usr/local/lib/python3.12/dist-packages/vllm/config/engram.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/config/model.py:/usr/local/lib/python3.12/dist-packages/vllm/config/model.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/config/vllm.py:/usr/local/lib/python3.12/dist-packages/vllm/config/vllm.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/model_executor/models/config.py:/usr/local/lib/python3.12/dist-packages/vllm/model_executor/models/config.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/model_executor/models/registry.py:/usr/local/lib/python3.12/dist-packages/vllm/model_executor/models/registry.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/parser/engine/registered_adapters.py:/usr/local/lib/python3.12/dist-packages/vllm/parser/engine/registered_adapters.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/parser/qwen4.py:/usr/local/lib/python3.12/dist-packages/vllm/parser/qwen4.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/reasoning/__init__.py:/usr/local/lib/python3.12/dist-packages/vllm/reasoning/__init__.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/reasoning/qwen4_engine_reasoning_parser.py:/usr/local/lib/python3.12/dist-packages/vllm/reasoning/qwen4_engine_reasoning_parser.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/renderers/chat_utils/chat_message.py:/usr/local/lib/python3.12/dist-packages/vllm/renderers/chat_utils/chat_message.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/renderers/qwen4.py:/usr/local/lib/python3.12/dist-packages/vllm/renderers/qwen4.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/renderers/registry.py:/usr/local/lib/python3.12/dist-packages/vllm/renderers/registry.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/tokenizers/registry.py:/usr/local/lib/python3.12/dist-packages/vllm/tokenizers/registry.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/tool_parsers/__init__.py:/usr/local/lib/python3.12/dist-packages/vllm/tool_parsers/__init__.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/tool_parsers/qwen4_engine_tool_parser.py:/usr/local/lib/python3.12/dist-packages/vllm/tool_parsers/qwen4_engine_tool_parser.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.34.0-qwen4moe/patched/vllm/transformers_utils/config.py:/usr/local/lib/python3.12/dist-packages/vllm/transformers_utils/config.py:ro
+        -e HSA_ENABLE_SDMA=0
+        -e TORCH_BLAS_PREFER_HIPBLASLT=1
+        -e VLLM_ROCM_USE_AITER=0
+        -e GPU_MAX_HW_QUEUES=1
+        --entrypoint=""
+        docker.io/vllm/vllm-openai-rocm:v0.34.0
+        vllm serve /models/Qwen4-35B-A3B-FP8
+        --host 127.0.0.1
+        --port ${PORT}
+        --served-model-name qwen4-35b-code
+        --tensor-parallel-size 4
+        --enable-expert-parallel
+        --language-model-only
+        --load-format safetensors
+        --max-model-len -1
+        --max-num-seqs 32
+        --max-num-batched-tokens 8192
+        --gpu-memory-utilization 0.90
+        --enable-prefix-caching
+        --enable-chunked-prefill
+        --trust-remote-code
+        --reasoning-parser qwen4
+        --enable-auto-tool-choice
+        --tool-call-parser qwen4
+        --speculative-config '{"method": "mtp", "num_speculative_tokens": 1, "index_share_for_mtp_iteration": true}'
+        --compilation-config '{"prefill_cudagraph_capture_token_sizes":[1,2,4,8,16,32],"decode_cudagraph_capture_request_sizes":[1,2,4,8,16,32]}'
+    cmdStop: podman stop llmstack-vllm-${MODEL_ID}
+
   # ─── llama-server: Gemma 4 26B-A4B Q8_0 GGUF (vision-capable) ──────────
   # Best for: multimodal tasks (image+text), strong general reasoning, vision QA
   # Vision-capable via llama-server (loads mmproj alongside the GGUF); qwen3.8-flash-next-vllm also takes images

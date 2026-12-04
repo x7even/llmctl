@@ -1,0 +1,103 @@
+{
+  "model": "qwen4-35b-code",
+  "timestamp": "2026-12-04 14:22:03",
+  "rows": [
+    {
+      "label": "medium-256 serial",
+      "concurrency": 1,
+      "n_requests": 8,
+      "errors": 0,
+      "wall_s": 14.183269868022762,
+      "req_per_s": 0.5640448270702791,
+      "prefill_tps": 49.635944782184566,
+      "decode_tps": 119.4364921321316,
+      "latency_mean": 1.7729087335028453,
+      "latency_p90": 2.1514380120206624,
+      "latency_p99": 2.1514380120206624
+    },
+    {
+      "label": "medium-256 conc=1",
+      "concurrency": 1,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 232.14935245597735,
+      "req_per_s": 0.5513691881792896,
+      "prefill_tps": 48.52048855977748,
+      "decode_tps": 118.54868303032991,
+      "latency_mean": 1.8135450016397954,
+      "latency_p90": 2.1529681920073926,
+      "latency_p99": 2.2177462530089542,
+      "vram_peak_gb": null
+    },
+    {
+      "label": "medium-256 conc=2",
+      "concurrency": 2,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 140.79305284796283,
+      "req_per_s": 0.909135766366416,
+      "prefill_tps": 80.00394744024462,
+      "decode_tps": 189.64714138866933,
+      "latency_mean": 2.1972271643344357,
+      "latency_p90": 2.6681111440993845,
+      "latency_p99": 3.18804033997003,
+      "vram_peak_gb": null
+    },
+    {
+      "label": "medium-256 conc=4",
+      "concurrency": 4,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 107.28223030699883,
+      "req_per_s": 1.1931146438111437,
+      "prefill_tps": 104.99408865538065,
+      "decode_tps": 264.05118460845375,
+      "latency_mean": 3.3315787177671154,
+      "latency_p90": 3.891268206993118,
+      "latency_p99": 4.830588417011313,
+      "vram_peak_gb": null
+    },
+    {
+      "label": "medium-256 conc=8",
+      "concurrency": 8,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 70.3596217459999,
+      "req_per_s": 1.8192252434511855,
+      "prefill_tps": 160.09182142370432,
+      "decode_tps": 377.77349196041024,
+      "latency_mean": 4.3212133520228235,
+      "latency_p90": 5.348270733025856,
+      "latency_p99": 6.27947057900019,
+      "vram_peak_gb": null
+    },
+    {
+      "label": "medium-256 conc=16",
+      "concurrency": 16,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 60.08238654700108,
+      "req_per_s": 2.130408050616773,
+      "prefill_tps": 187.47590845427604,
+      "decode_tps": 479.5415371435193,
+      "latency_mean": 7.234919026210264,
+      "latency_p90": 8.78890931501519,
+      "latency_p99": 10.427838074043393,
+      "vram_peak_gb": null
+    },
+    {
+      "label": "medium-256 conc=32",
+      "concurrency": 32,
+      "n_requests": 128,
+      "errors": 0,
+      "wall_s": 46.67426871298812,
+      "req_per_s": 2.7424104014806177,
+      "prefill_tps": 241.33211533029436,
+      "decode_tps": 586.8115506730675,
+      "latency_mean": 10.95130492228418,
+      "latency_p90": 14.0809000430163,
+      "latency_p99": 14.556588070001453,
+      "vram_peak_gb": null
+    }
+  ]
+}

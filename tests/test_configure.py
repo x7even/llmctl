@@ -291,7 +291,7 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     text = (REPO / "config" / "models.yaml").read_text()
     _, profiles, _ = cfg.split_profiles(text)
     names = [n for n, _ in profiles]
-    assert len(names) == 14, names
+    assert len(names) == 15, names
     req = llmhw.parse_requires(text)
     missing = [n for n in names if n not in req]
     assert not missing, f"profiles without metadata.requires: {missing}"
@@ -311,6 +311,9 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     assert req["gemma4-26b-q8"]["min_gpus"] == 1 and req["gemma4-12b-q4"]["min_gpus"] == 1
     for k in ("qwen3.6-35b-code", "qwen3.6-35b-128k-nomtp", "qwen3.6-35b-fast"):
         assert req[k]["gpus"] == [2, 4] and not req[k].get("estimate")
+    # Qwen4-35B: TP4+EP only as measured, pinned PLE table like Flash-Next
+    assert req["qwen4-35b-code"]["gpus"] == [4] and not req["qwen4-35b-code"].get("estimate")
+    assert req["qwen4-35b-code"]["host_ram_gib"] == 96
 
 
 # ── Host RAM ────────────────────────────────────────────────────────────────
@@ -703,7 +706,8 @@ def test_vllm_source_patches_exist_and_match_the_pinned_image():
         for a, b in zip(toks, toks[1:]):
             if a != "-v":
                 continue
-            m = re.match(r"__LLMSTACK_DIR__/(config/patches/vllm-(v[0-9][^/]*)/[^:]+):", b)
+            # vllm-v0.34.0/ and vllm-v0.34.0-<name>/ (e.g. -qwen4moe) both pin v0.34.0
+            m = re.match(r"__LLMSTACK_DIR__/(config/patches/vllm-(v\d+\.\d+\.\d+)(?:-[^/]+)?/[^:]+):", b)
             if not m:
                 continue
             seen += 1
@@ -732,6 +736,52 @@ def test_kv_margin_patch_is_on_exactly_the_validated_profiles():
     got = sorted(n for n, p in models.items()
                  if "config/patches/vllm-v0.34.0/extensible_kv_cache.py" in p.get("cmd", ""))
     assert got == ["qwen3.6-35b-code", "qwen3.8-27b-code", "qwen3.8-flash-next-vllm"], got
+
+
+QWEN4_PATCH = "config/patches/vllm-v0.34.0-qwen4moe/patched"
+SITE_PACKAGES = "/usr/local/lib/python3.12/dist-packages"
+
+
+def test_qwen4moe_backport_is_on_exactly_the_validated_profile():
+    """The qwen4_moe backport (vllm#71659, Python-only) was canaried and live-validated
+    on one profile. Widening the set should be a deliberate edit here, with spawns behind
+    it (docs/qwen4-35b-bringup.md)."""
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    got = sorted(n for n, p in models.items() if QWEN4_PATCH in p.get("cmd", ""))
+    assert got == ["qwen4-35b-code"], got
+
+
+def test_qwen4moe_backport_mounts_all_16_files_or_none_at_the_right_targets():
+    """The backport's registries import its new modules, so a partial mount fails at
+    import (config/patches/vllm-v0.34.0-qwen4moe/README.md: "Mount all 16 files or none").
+    A typo'd target shadows nothing and fails silently, so every mount must land on the
+    same relative path under the image's site-packages."""
+    import shlex
+    import yaml
+
+    want = sorted(str(p.relative_to(REPO / QWEN4_PATCH))
+                  for p in (REPO / QWEN4_PATCH).rglob("*.py"))
+    assert len(want) == 16, want
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    problems = []
+    for name, prof in models.items():
+        toks = shlex.split(prof.get("cmd", "").replace("\n", " "))
+        got = []
+        for a, b in zip(toks, toks[1:]):
+            if a != "-v" or QWEN4_PATCH not in b:
+                continue
+            src, dst, mode = b.split(":")
+            rel = src.split(QWEN4_PATCH + "/", 1)[1]
+            got.append(rel)
+            if dst != f"{SITE_PACKAGES}/{rel}":
+                problems.append(f"{name}: {rel} mounted at {dst}")
+            if mode != "ro":
+                problems.append(f"{name}: {rel} not read-only")
+        if got and sorted(got) != want:
+            problems.append(f"{name}: mounts {len(got)} of the 16 backport files")
+    assert not problems, "; ".join(problems)
 
 
 def test_configure_substitutes_the_patch_mount_placeholder():

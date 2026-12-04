@@ -118,9 +118,9 @@ def test_wrapper_usage_errors():
     assert _wrapper("--need-free-gib", "1", "--").returncode != 0     # nothing to exec
 
 
-def test_flash_next_profile_uses_wrapper_in_front_of_podman():
+def _assert_profile_uses_wrapper(profile):
     text = (REPO / "config" / "models.yaml").read_text()
-    m = re.search(r"^  qwen3\.8-flash-next-vllm:\n(.*?)(?=^  [a-z0-9][^\n]*:\n|\Z)", text, re.S | re.M)
+    m = re.search(rf"^  {re.escape(profile)}:\n(.*?)(?=^  [a-z0-9][^\n]*:\n|\Z)", text, re.S | re.M)
     cmd = re.search(r"^    cmd: \|\n((?:      .*\n|\n)+)", m.group(0), re.M).group(1)
     toks = cmd.split()
     assert toks[0].endswith("/scripts/llm-prestart")
@@ -129,6 +129,15 @@ def test_flash_next_profile_uses_wrapper_in_front_of_podman():
     assert toks[sep + 1:sep + 3] == ["podman", "run"]
     keep = toks[toks.index("--keep") + 1]
     assert f"/models/{keep.split('/mnt/models/llm/')[1]}" in cmd  # --keep names the model dir the profile serves
+
+
+def test_flash_next_profile_uses_wrapper_in_front_of_podman():
+    _assert_profile_uses_wrapper("qwen3.8-flash-next-vllm")
+
+
+def test_qwen4_profile_uses_wrapper_in_front_of_podman():
+    # Qwen4-35B-A3B pins ~42 GiB (its FP8 PLE table) the same way Flash-Next does.
+    _assert_profile_uses_wrapper("qwen4-35b-code")
 
 
 if __name__ == "__main__":

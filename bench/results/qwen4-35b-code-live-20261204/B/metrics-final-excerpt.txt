@@ -1,0 +1,13 @@
+vllm:spec_decode_num_drafts_total{engine="0",model_name="qwen4-35b-code"} 101896.0
+vllm:spec_decode_num_drafts_created{engine="0",model_name="qwen4-35b-code"} 1.7963934450145092e+09
+vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="qwen4-35b-code"} 101896.0
+vllm:spec_decode_num_draft_tokens_created{engine="0",model_name="qwen4-35b-code"} 1.796393445014525e+09
+vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="qwen4-35b-code"} 67768.0
+vllm:spec_decode_num_accepted_tokens_created{engine="0",model_name="qwen4-35b-code"} 1.7963934450145345e+09
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="qwen4-35b-code",position="0"} 67768.0
+vllm:spec_decode_num_accepted_tokens_per_pos_created{engine="0",model_name="qwen4-35b-code",position="0"} 1.796393445014547e+09
+vllm:kv_cache_usage_perc{engine="0",model_name="qwen4-35b-code"} 0.0
+vllm:num_preemptions_total{engine="0",model_name="qwen4-35b-code"} 0.0
+vllm:num_preemptions_created{engine="0",model_name="qwen4-35b-code"} 1.796393445014789e+09
+vllm:prompt_tokens_total{engine="0",model_name="qwen4-35b-code"} 2.842662e+06
+vllm:generation_tokens_total{engine="0",model_name="qwen4-35b-code"} 170122.0

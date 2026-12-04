@@ -1,0 +1,4 @@
+Warming up 'qwen4-35b-code' (typically ~2-3 min on vLLM 0.26.0+; up to 35 min ceiling for untested profiles) ...
+'qwen4-35b-code' is loaded and ready
+164.23 s
+exit 0

@@ -1,0 +1,48 @@
+tokenize: 404 matches native README ids: False
+--- plain_default: finish=stop reasoning=14ch completion_tokens=17 1.2s
+    reasoning: '17 * 23 = 391.'
+    content: '391'
+effort_top_off: HTTP 400 {"error":{"message":"1 validation error:\n  {'type': 'literal_error', 'loc': 'body.reasoning_effort', 'msg': \"Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'\", 'input': 'off', 'ctx': {'expected': \"'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'\"}}","type
+--- effort_top_low: finish=stop reasoning=4ch completion_tokens=9 0.1s
+    reasoning: '391.'
+    content: '391'
+--- effort_top_high: finish=stop reasoning=14ch completion_tokens=17 0.2s
+    reasoning: '17 * 23 = 391.'
+    content: '391'
+--- effort_top_xhigh: finish=stop reasoning=14ch completion_tokens=17 0.6s
+    reasoning: '17 * 23 = 391.'
+    content: '391'
+effort_top_medium: HTTP 400 {"error":{"message":"unsupported reasoning_effort value: 'medium', expected one of ('xhigh', 'high', 'low', 'off')","type":"BadRequestError","param":null,"code":400}}
+effort_top_max: HTTP 400 {"error":{"message":"unsupported reasoning_effort value: 'max', expected one of ('xhigh', 'high', 'low', 'off')","type":"BadRequestError","param":null,"code":400}}
+--- effort_top_none: finish=stop reasoning=0ch completion_tokens=4 0.1s
+    reasoning: ''
+    content: '391'
+--- effort_ctk_off: finish=stop reasoning=0ch completion_tokens=4 0.1s
+    reasoning: ''
+    content: '391'
+--- effort_ctk_low: finish=stop reasoning=3ch completion_tokens=8 0.1s
+    reasoning: '391'
+    content: '391'
+--- effort_ctk_high: finish=stop reasoning=14ch completion_tokens=17 0.2s
+    reasoning: '17 * 23 = 391.'
+    content: '391'
+--- effort_ctk_xhigh: finish=stop reasoning=14ch completion_tokens=17 0.2s
+    reasoning: '17 * 23 = 391.'
+    content: '391'
+effort_ctk_medium: HTTP 400 {"error":{"message":"unsupported reasoning_effort value: 'medium', expected one of ('xhigh', 'high', 'low', 'off')","type":"BadRequestError","param":null,"code":400}}
+--- enable_thinking_false: finish=stop reasoning=0ch completion_tokens=4 0.1s
+    reasoning: ''
+    content: '391'
+health after effort probes: 200
+--- prose: finish=stop reasoning=0ch completion_tokens=101 0.9s
+    reasoning: ''
+    content: "When sunlight reaches Earth's atmosphere, shorter wavelengths of light (like blue and violet) are scattered more strongly than longer wavelengths by the tiny gas molecules in the air — a phenomenon called Rayleigh scattering. Although violet light scatters even more than blue, our eyes are far more sensitive to blue wavelengths, and the Sun emits less violet light, so we perceive the sky as predom"
+--- tool_call: finish=tool_calls reasoning=0ch completion_tokens=39 0.6s
+    reasoning: ''
+    content: ''
+    tool_calls: [{"id": "chatcmpl-tool-acc3a3e6fb2a6e87", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\": \"Paris\", \"unit\": \"c\"}"}}]
+--- tool_followup: finish=stop reasoning=38ch completion_tokens=34 2.3s
+    reasoning: "It's currently 14°C with a cloudy sky."
+    content: "It's currently **14°C** in Paris with **overcast** skies. ☁️"
+stream low: {'reasoning': 2, 'content': 2} stop
+WROTE live/A/correct.json
