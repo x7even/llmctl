@@ -1,0 +1,145 @@
+{
+  "model": "qwen4-35b-canary",
+  "url": "http://127.0.0.1:9234/v1/chat/completions",
+  "label": "qwen4 canary t1-nomtp",
+  "words_per_token": 0.9975429975429976,
+  "retrieved": 15,
+  "total": 15,
+  "rows": [
+    {
+      "depth": 16384,
+      "depth_actual": 16353,
+      "position": 0.05,
+      "vault": "Aldebaran",
+      "code": "ZPV-1371-AWN",
+      "response": "ZPV-1371-AWN",
+      "hit": true
+    },
+    {
+      "depth": 16384,
+      "depth_actual": 16351,
+      "position": 0.25,
+      "vault": "Tanager",
+      "code": "CJW-6210-TMN",
+      "response": "CJW-6210-TMN",
+      "hit": true
+    },
+    {
+      "depth": 16384,
+      "depth_actual": 16349,
+      "position": 0.5,
+      "vault": "Everest",
+      "code": "DYE-3340-WLK",
+      "response": "DYE-3340-WLK",
+      "hit": true
+    },
+    {
+      "depth": 16384,
+      "depth_actual": 16349,
+      "position": 0.75,
+      "vault": "Quarry",
+      "code": "FXB-9776-XML",
+      "response": "FXB-9776-XML",
+      "hit": true
+    },
+    {
+      "depth": 16384,
+      "depth_actual": 16352,
+      "position": 0.95,
+      "vault": "Juniper",
+      "code": "YMP-9888-ZJW",
+      "response": "YMP-9888-ZJW",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130759,
+      "position": 0.05,
+      "vault": "Riptide",
+      "code": "KRR-5064-XEP",
+      "response": "KRR-5064-XEP",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130761,
+      "position": 0.25,
+      "vault": "Perihelion",
+      "code": "EDK-5777-ZNW",
+      "response": "EDK-5777-ZNW",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130759,
+      "position": 0.5,
+      "vault": "Icarus",
+      "code": "KKD-3578-YWR",
+      "response": "KKD-3578-YWR",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130757,
+      "position": 0.75,
+      "vault": "Juniper",
+      "code": "MKS-8699-UQU",
+      "response": "MKS-8699-UQU",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130759,
+      "position": 0.95,
+      "vault": "Cinnabar",
+      "code": "KLC-1622-HFX",
+      "response": "KLC-1622-HFX",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257372,
+      "position": 0.05,
+      "vault": "Lantern",
+      "code": "DRJ-9405-SWL",
+      "response": "DRJ-9405-SWL",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257376,
+      "position": 0.25,
+      "vault": "Cinnabar",
+      "code": "QGT-9642-WZR",
+      "response": "QGT-9642-WZR",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257376,
+      "position": 0.5,
+      "vault": "Cinnabar",
+      "code": "ULN-1875-KNF",
+      "response": "ULN-1875-KNF",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257375,
+      "position": 0.75,
+      "vault": "Meridian",
+      "code": "AUJ-5569-BKQ",
+      "response": "AUJ-5569-BKQ",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257374,
+      "position": 0.95,
+      "vault": "Solstice",
+      "code": "MVY-9639-SLT",
+      "response": "MVY-9639-SLT",
+      "hit": true
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+ "passed": 2,
+ "total": 13,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_rollovers_and_strictness",
+   "ok": false,
+   "err": "LookupError: no firing time for '59 23 31 12 *' between 2024-12-31T23:59:00 and 2032-12-31 23:59"
+  },
+  {
+   "test": "test_field_syntax_steps_and_lists",
+   "ok": false,
+   "err": "AssertionError: '5,10-20/5,*/30,45/7 0 1 1 *' from datetime.datetime(2023, 12, 31, 23, 59, 59): got [datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1, 1, 0, 5), datetime.datetime(2024, 1, 1, 0, 10), datetime.datetime(2024, 1, 1, 0, 15), datetime.datetime(2024, 1, 1, 0, 20), datetime.da"
+  },
+  {
+   "test": "test_names_case_insensitive_and_mixed",
+   "ok": false,
+   "err": "AssertionError: '0 9 * * Mon-Fri' from datetime.datetime(2024, 1, 5, 9, 0): got [datetime.datetime(2024, 2, 1, 9, 0), datetime.datetime(2024, 2, 2, 9, 0)], want [datetime.datetime(2024, 1, 8, 9, 0), datetime.datetime(2024, 1, 9, 9, 0)]"
+  },
+  {
+   "test": "test_day_of_week_zero_and_seven_are_sunday",
+   "ok": false,
+   "err": "AssertionError: '0 0 * * 0': got [datetime.datetime(2024, 9, 1, 0, 0), datetime.datetime(2024, 12, 1, 0, 0), datetime.datetime(2025, 6, 1, 0, 0)], want [datetime.datetime(2024, 1, 7, 0, 0), datetime.datetime(2024, 1, 14, 0, 0), datetime.datetime(2024, 1, 21, 0, 0)]"
+  },
+  {
+   "test": "test_dom_dow_or_vs_and_rule",
+   "ok": false,
+   "err": "AssertionError: '0 12 13 * fri': got [datetime.datetime(2024, 1, 5, 12, 0), datetime.datetime(2024, 1, 13, 12, 0), datetime.datetime(2024, 2, 2, 12, 0), datetime.datetime(2024, 2, 13, 12, 0), datetime.datetime(2024, 3, 1, 12, 0), datetime.datetime(2024, 3, 13, 12, 0)], want [datetime.datetime(2024, "
+  },
+  {
+   "test": "test_month_lengths_and_leap_years",
+   "ok": false,
+   "err": "LookupError: no firing time for '0 0 31 * *' between 2024-01-01T00:00:00 and 2032-12-31 23:59"
+  },
+  {
+   "test": "test_search_horizon_and_lookup_error",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_invalid_structure_ranges_and_steps",
+   "ok": true
+  },
+  {
+   "test": "test_invalid_number_tokens_names_and_chars",
+   "ok": true
+  },
+  {
+   "test": "test_validation_fuzz_against_independent_checker",
+   "ok": false,
+   "err": "LookupError: no firing time for '* * 8 * *' between 2024-01-01T00:00:30 and 2032-12-31 23:59"
+  },
+  {
+   "test": "test_random_expressions_and_chains_vs_oracle",
+   "ok": false,
+   "err": "AssertionError: case 1: ' *\\t*/4,11,*/1\\t27\\t*\\t2-tue/50' after datetime.datetime(2049, 4, 9, 14, 2, 0, 979776): got datetime.datetime(2049, 4, 27, 0, 0), want datetime.datetime(2049, 4, 13, 0, 0)"
+  },
+  {
+   "test": "test_random_day_logic_across_centuries_vs_oracle",
+   "ok": false,
+   "err": "AssertionError: case 1: '15,45 12 26-28/3,27 3 */4 ' after datetime.datetime(1995, 7, 15, 20, 40, 41): got None, want datetime.datetime(1997, 3, 27, 12, 15)"
+  },
+  {
+   "test": "test_performance_sparse_expressions",
+   "ok": false,
+   "err": "LookupError: no firing time for '0 0 29 2 *' between 2096-03-01T00:00:00 and 2104-12-31 23:59"
+  }
+ ]
+}
