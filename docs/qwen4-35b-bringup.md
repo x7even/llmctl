@@ -115,10 +115,13 @@ The startup log of each spawn shows:
   native window. At t1's pool that is 1.30x concurrency at the full window.
 - **Memory:** 16.59 GiB available for KV per GPU (t1).
 - **Model load:** 10.74 GiB per GPU.
-- **Host RAM:** MemFree fell from about 84 GB after prestart to 19-28 GB once the server was up, so
-  roughly **56-65 GB of host RAM is in use, most of it the pinned PLE table**. `Mlocked` stayed at
-  9 MB, so the pinning is not counted as mlock. Treat this profile like Flash-Next and keep
-  `llm-prestart` in front of it.
+- **Pinned host RAM:** **about 42 GiB.** `Shmem` read 44,113,400 kB in `/proc/meminfo` during the
+  t1 run (read by hand, not kept in a committed file). That is the pinned PLE table, a near
+  neighbour of Flash-Next's ~48 GiB. `Mlocked` stayed at 9 MB, so the pinning does not count as
+  mlock.
+- **Total host pressure:** MemFree fell from about 84 GB after prestart to 19-28 GB once the server
+  was up. That drop includes the checkpoint read into page cache on top of the pinned buffer. Treat
+  this profile like Flash-Next and keep `llm-prestart` in front of it.
 - **MoE kernel:** `Using TRITON Fp8 MoE backend` with
   `Using default MoE config ... E=64,N=512,device_name=AMD_Radeon_R9700,dtype=fp8_w8a8,block_shape=[128,128].json`.
   A file of exactly that name exists in `vllm-tuned-configs/`, but no shipped profile mounts it. It
@@ -242,7 +245,9 @@ How to read these results:
     single spawn.
   - MTP costs about 16% of the KV pool (1.36M down to 1.15M).
 - **num_speculative_tokens 3 against 1:**
-  - The recipe's 3 loses from conc=2 upward. At conc=32 it trails no-MTP by 31% and MTP=1 by 28%.
+  - The recipe's 3 trails MTP=1 at every level. Against no-MTP it is ahead at serial and conc=2
+    (155.8 against 151.3) and behind from conc=4 up. At conc=32 it trails no-MTP by 31% and MTP=1
+    by 28%.
   - Its acceptance from `/metrics` was 87,976 accepted of 250,614 drafted, or 35.1%. By position:
     65.4%, 30.7% and 9.3%, which is 2.05 tokens per step.
   - vLLM 0.34 warns that num_speculative_tokens > 1 reruns the single MTP layer, "which may result
@@ -250,7 +255,8 @@ How to read these results:
   - MTP=1 accepted 67,724 of 101,583 (66.7%). In t4 the figure was 66,998 of 101,062 (66.3%).
   - num_spec=2 was **not run**.
 - **Legacy capture against `--compilation-config`, with MTP=1:**
-  - No measurable difference. Every cell is within ±1.6%, and at conc=8 the two read 378.0 and 379.3.
+  - No measurable difference. Serial reads 120.4 legacy against 117.6 cc (+2.4%, inside one-spawn
+    noise). Every concurrent cell is within 1%; at conc=8 the two read 378.0 and 379.3.
   - Under MTP=1 the legacy flag resolved decode request sizes to `[1, 2, 4, 8, 16]`, so 32 was
     dropped. That did not show at conc=32 (606.6 against 610.3).
   - Keep the `--compilation-config` form for consistency with the stack's other MTP profiles.
@@ -262,6 +268,59 @@ How to read these results:
 - **Cut for budget (about 5 GPU-hours used):** `--max-num-seqs`, num_spec=2, the tuned MoE config,
   vision throughput, and depth beyond 2K/130K on the tuning arms. Also cut: depth under churn,
   codetests at a 64-96K cap, and codetests on an MTP arm.
+
+## Failures and warnings, with log excerpts
+
+**Backport smoke import without GPU devices.** This was a harness mistake: the container lacked
+the `--device` flags. Fixed by passing `--device=/dev/kfd --device=/dev/dri`.
+
+```
+RuntimeError: No CUDA GPUs are available
+```
+
+**The PR's renderer on 0.34.** `renderers/qwen4.py` was rebased onto `BaseRenderer` (see the hunk
+table).
+
+```
+ImportError: cannot import name 'HF_SERVER_OWNED_CHAT_TEMPLATE_KWARGS' from 'vllm.renderers.base' (/usr/local/lib/python3.12/dist-packages/vllm/renderers/base.py)
+```
+
+**Effort levels this model does not define.** These are expected rejections:
+
+```
+effort_top_medium: HTTP 400 {"error":{"message":"unsupported reasoning_effort value: 'medium', expected one of ('xhigh', 'high', 'low', 'off')","type":"BadRequestError",...
+effort_top_max: HTTP 400 {"error":{"message":"unsupported reasoning_effort value: 'max', expected one of ('xhigh', 'high', 'low', 'off')",...
+```
+
+**Top-level `reasoning_effort: "off"`.** vLLM's request schema rejects it before the renderer sees
+it, so `none` is the top-level spelling. The first image probe on t6 hit this as well. That was a
+spelling error in the harness, not a model failure; the rerun used `enable_thinking: false` and
+`low`.
+
+```
+HTTP 400 ... 'type': 'literal_error', 'loc': 'body.reasoning_effort', 'msg': "Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'", 'input': 'off'
+```
+
+**MoE kernel config.** Expected; see Spawns above.
+
+```
+Using default MoE config. Performance might be sub-optimal! Config file not found at /usr/local/lib/python3.12/dist-packages/vllm/model_executor/layers/fused_moe/configs/E=64,N=512,device_name=AMD_Radeon_R9700,dtype=fp8_w8a8,block_shape=[128,128].json
+```
+
+**num_speculative_tokens 3 (t2).** 0.34's own warning; its acceptance figures are above.
+
+```
+Enabling num_speculative_tokens > 1 will run multiple times of forward on same MTP layer,which may result in lower acceptance rate
+```
+
+**codetests `cron_next/think-s0` repetition loop.** The model was reasoning about leading zeros in
+cron fields, wrote an example digit string, and never left it. The reasoning is 39,571 characters
+and ends in hundreds of `0` characters. The excerpt where it starts:
+
+```
+... But careful: "0000000000000000000005" is 22 chars but value 5, valid! Leading zeros are fine a...
+...000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+```
 
 ## Verified against inferred
 
@@ -277,7 +336,8 @@ How to read these results:
 
 - that the hard-set codetest zeros are mostly truncation. The token counts show the cap was hit, but
   correctness above the cap was not measured;
-- that the host RAM is the PLE table. This comes from the MemFree drop, not a per-allocation trace;
+- that the 42 GiB `Shmem` is the PLE table. This is not a per-allocation trace;
+- that needle retrieval holds on the MTP=1 argv. Needle ran on t1 (no MTP) and t2 (MTP=3), not t3;
 - that the band is fast. There is no baseline;
 - that the MTP=1 lead over no-MTP is real. Each arm is one spawn.
 
