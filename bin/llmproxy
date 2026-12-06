@@ -434,7 +434,10 @@ def _maybe_trim_body(path: str, method: str, body):
               f"kept={had - dropped} limit={limit}", flush=True)
         return json.dumps(payload, ensure_ascii=False).encode("utf-8"), dropped
     except Exception as e:   # never fail a request because of this feature
-        _dbg(f"IMAGE_TRIM_SKIPPED err={e!r}")
+        try:
+            _dbg(f"IMAGE_TRIM_SKIPPED err={e!r}")
+        except Exception:
+            pass
         return body, 0
 
 

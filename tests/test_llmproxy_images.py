@@ -82,6 +82,7 @@ def config(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(_mod, "CONFIG_FILE", cfg)
     monkeypatch.setattr(_mod, "TRIM_IMAGES", True)
+    monkeypatch.setattr(_mod, "DEBUG_LOG", tmp_path / "dbg.log")
     _mod._limits_cache["key"] = None
     return cfg
 
@@ -195,6 +196,13 @@ def test_trim_zero_drops_all_with_text_only_wording():
 
 def test_singular_wording():
     assert "at most 1 image per prompt" in _mod._omitted_note(1)
+
+
+def test_trim_failure_with_unwritable_debug_log_still_passes_through(config, monkeypatch):
+    monkeypatch.setattr(_mod, "DEBUG_LOG", config.parent / "no-such-dir" / "dbg.log")
+    monkeypatch.setattr(_mod, "_count_images", lambda _m: 1 / 0)
+    body = b'{"model": "txt", "messages": []}'
+    assert _mod._maybe_trim_body("/v1/chat/completions", "POST", body) == (body, 0)
 
 
 def test_maybe_trim_returns_original_bytes_when_untouched(config):
