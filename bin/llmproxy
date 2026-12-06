@@ -28,20 +28,62 @@
 # the N most recent images and replaces each older one with a text note. Anything it cannot
 # determine (GGUF profiles, unknown model, no flag, unparseable body) passes through untouched.
 # Opt out with LLMPROXY_TRIM_IMAGES=0.
+#
+# Front door: `llmctl up` runs this proxy on :8080 (the port clients already use) with
+# llama-swap behind it on a loopback port, so every client gets the fixes above without
+# changing anything. Everything on :8080 now goes through here -- llmpanel, benches, the
+# llama-swap web UI and its log/event streams -- so the proxy must be transparent for all of
+# it: any method, any status code and body, streamed bodies relayed as they arrive (never
+# buffered whole), and a client disconnect closed through to the upstream (which is what lets
+# vLLM abort the generation). The SSE rewrite above applies only to POST .../chat/completions;
+# every other response passes through byte for byte.
+#
+# Usage: llmproxy [--host HOST] [--upstream URL] [PORT]
+#   PORT        listen port (default 9000, the legacy `llmctl proxy-up` shim)
+#   --host      bind address; env LLMPROXY_HOST (default 127.0.0.1). 0.0.0.0 or :: bind every
+#               IPv4 and IPv6 address, as llama-swap's own listener did
+#   --upstream  where to forward; env LLMPROXY_UPSTREAM (default http://127.0.0.1:8080)
+#   env LLMPROXY_UPSTREAM_TIMEOUT  seconds to wait on a silent upstream (default 3600: a cold
+#               vLLM start can take up to llama-swap's 2100 s healthCheckTimeout before the
+#               first byte of the first request comes back)
 
+import argparse
+import errno
+import http.client
 import http.server
 import json
 import os
 import re
 import shlex
+import socket
 import sys
 import threading
-import urllib.error
-import urllib.request
+import urllib.parse
 from pathlib import Path
 
-UPSTREAM = "http://127.0.0.1:8080"
+DEFAULT_UPSTREAM = "http://127.0.0.1:8080"
+UPSTREAM = (os.environ.get("LLMPROXY_UPSTREAM", "").strip() or DEFAULT_UPSTREAM).rstrip("/")
 DEFAULT_PORT = 9000
+
+
+def _env_float(name, default):
+    try:
+        v = float(os.environ.get(name, "").strip() or default)
+        return v if v > 0 else default
+    except ValueError:
+        return default
+
+
+UPSTREAM_TIMEOUT = _env_float("LLMPROXY_UPSTREAM_TIMEOUT", 3600.0)
+READ_SIZE = 65536    # read1() returns whatever is available up to this; it never waits to fill
+# Headers that describe one connection, not the message (RFC 9110 7.6.1). Forwarding them
+# breaks framing: an upstream "Connection: keep-alive" would make this HTTP/1.0 server keep the
+# socket open after a close-delimited body, and the client would wait forever.
+HOP_BY_HOP = frozenset((
+    "connection", "keep-alive", "proxy-connection", "proxy-authenticate",
+    "proxy-authorization", "te", "trailer", "trailers", "transfer-encoding", "upgrade",
+))
+CLIENT_GONE = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 DEBUG_LOG = Path.home() / ".local/share/llmstack/llmproxy-debug.log"
 LOOKAHEAD = 32   # max chunks to buffer per unknown-named tool call
 # Works whether called directly or via ~/.local/bin symlink (same as bin/llmctl).
@@ -53,8 +95,12 @@ IMAGE_PART_TYPES = ("image_url", "input_image", "image")
 
 
 def _dbg(msg: str) -> None:
-    with open(DEBUG_LOG, "a") as f:
-        f.write(msg + "\n")
+    # Debug trace only: an unwritable log must never break a stream.
+    try:
+        with open(DEBUG_LOG, "a") as f:
+            f.write(msg + "\n")
+    except OSError:
+        pass
 
 
 def _parse_tool_calls(line: str):
@@ -68,9 +114,13 @@ def _parse_tool_calls(line: str):
         data = json.loads(payload)
     except json.JSONDecodeError:
         return None, []
+    if not isinstance(data, dict):
+        return None, []
     tcs = []
-    for choice in data.get("choices", []):
-        tcs.extend(choice.get("delta", {}).get("tool_calls", []))
+    for choice in data.get("choices") or []:
+        if not isinstance(choice, dict) or not isinstance(choice.get("delta"), dict):
+            continue
+        tcs.extend(t for t in choice["delta"].get("tool_calls") or [] if isinstance(t, dict))
     return data, tcs
 
 
@@ -122,6 +172,8 @@ def _strip_args_from_line(line: str, arg_buf: dict) -> tuple:
             _dbg(f"LINE_REPAIRED trailing garbage in: {payload[-8:]!r}")
         except json.JSONDecodeError:
             return line, False, ""
+    if not isinstance(data, dict):
+        return line, False, ""
 
     chunk_id = data.get("id") or ""
     has_finish = any(c.get("finish_reason") for c in data.get("choices", []))
@@ -441,141 +493,308 @@ def _maybe_trim_body(path: str, method: str, body):
         return body, 0
 
 
+def _read_chunked(rfile) -> bytes:
+    """Decode a Transfer-Encoding: chunked request body (trailers are read and dropped)."""
+    out = bytearray()
+    while True:
+        line = rfile.readline(65537)
+        if not line:
+            raise ValueError("truncated chunked body")
+        size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+        if size == 0:
+            while rfile.readline(65537) not in (b"\r\n", b"\n", b""):
+                pass
+            return bytes(out)
+        data = rfile.read(size)
+        if len(data) != size:
+            raise ValueError("truncated chunked body")
+        out += data
+        rfile.readline(65537)   # CRLF after each chunk
+
+
+def _rewrites_sse(method: str, path: str) -> bool:
+    """The tool-call SSE fix is for inference streams only. llama-swap's own event streams
+    (GET /api/events, /logs/stream) carry JSON that is not chat chunks and pass through raw."""
+    return method == "POST" and path.split("?", 1)[0].rstrip("/").endswith("/chat/completions")
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
+    # HTTP/1.0: one request per connection, so a body of unknown length (a stream relayed as
+    # it arrives) is delimited by closing the socket and no re-chunking is needed.
+    protocol_version = "HTTP/1.0"
+
     def log_message(self, fmt, *args):
         pass
 
+    def _write(self, data: bytes) -> None:
+        self.wfile.write(data)
+        self.wfile.flush()
+
+    def _send_error_json(self, status: int, message: str) -> None:
+        body = json.dumps({"error": {"message": message, "type": "llmproxy_error",
+                                     "code": status}}).encode()
+        try:
+            self.send_response_only(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command != "HEAD":
+                self._write(body)
+        except CLIENT_GONE:
+            pass
+
     def _proxy(self):
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length) if length else None
+        try:
+            if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+                body = _read_chunked(self.rfile)
+            else:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length > 0 else None
+        except (ValueError, OSError) as e:
+            self._send_error_json(400, f"llmproxy: unreadable request body: {e}")
+            return
         if self.headers.get("Content-Encoding"):
             images_dropped = 0
         else:
             body, images_dropped = _maybe_trim_body(self.path, self.command, body)
+
+        conn_tokens = {t.strip().lower() for t in self.headers.get("Connection", "").split(",")}
         headers = {k: v for k, v in self.headers.items()
-                   if k.lower() not in ("host", "content-length", "transfer-encoding")}
-        if body:
+                   if k.lower() not in HOP_BY_HOP and k.lower() not in conn_tokens
+                   and k.lower() not in ("host", "content-length", "expect")}
+        if body is not None:
             headers["Content-Length"] = str(len(body))
-        req = urllib.request.Request(
-            UPSTREAM + self.path, data=body, headers=headers, method=self.command
-        )
+        client_ip = self.client_address[0] if self.client_address else ""
+        prior = self.headers.get("X-Forwarded-For")
+        headers["X-Forwarded-For"] = f"{prior}, {client_ip}" if prior else client_ip
+
+        up = urllib.parse.urlsplit(UPSTREAM)
+        conn_cls = (http.client.HTTPSConnection if up.scheme == "https"
+                    else http.client.HTTPConnection)
+        conn = conn_cls(up.hostname, up.port, timeout=UPSTREAM_TIMEOUT)
         try:
-            resp = urllib.request.urlopen(req, timeout=660)
-        except urllib.error.HTTPError as e:
-            resp = e
-        self.send_response(resp.status)
+            try:
+                conn.request(self.command, up.path.rstrip("/") + self.path, body=body,
+                             headers=headers)
+                resp = conn.getresponse()
+            except (OSError, http.client.HTTPException) as e:
+                self._send_error_json(502, f"llmproxy: upstream {UPSTREAM} unreachable: "
+                                           f"{type(e).__name__}: {e}")
+                return
+            try:
+                self._relay(resp, images_dropped)
+            except CLIENT_GONE:
+                pass   # client went away; closing conn below tells the upstream to stop
+            except (OSError, http.client.HTTPException) as e:
+                # Upstream failed mid-body (timeout, reset). Headers are already sent, so
+                # all that is left is to cut the connection; the client sees a short body.
+                _dbg(f"UPSTREAM_MIDBODY_ERROR path={self.path} err={e!r}")
+        finally:
+            conn.close()
+            self.close_connection = True
+
+    def _relay(self, resp, images_dropped: int) -> None:
+        ctype = resp.headers.get("Content-Type", "")
+        rewrite = (_rewrites_sse(self.command, self.path) and "event-stream" in ctype
+                   and not resp.headers.get("Content-Encoding"))
+        self.send_response_only(resp.status, resp.reason)
         if images_dropped:
             self.send_header("X-LLMProxy-Images-Dropped", str(images_dropped))
-        streaming = False
+        conn_tokens = {t.strip().lower() for t in resp.headers.get("Connection", "").split(",")}
         for k, v in resp.headers.items():
-            if k.lower() == "transfer-encoding":
+            kl = k.lower()
+            if kl in HOP_BY_HOP or kl in conn_tokens:
                 continue
+            if rewrite and kl == "content-length":
+                continue   # the rewrite changes the length
             self.send_header(k, v)
-            if k.lower() == "content-type" and "event-stream" in v:
-                streaming = True
+        self.send_header("Connection", "close")
         self.end_headers()
-        if streaming:
-            tool_names: dict = {}
-            pending: list = []   # buffered lines awaiting a name for unknown indices
-            arg_buf: dict = {}   # accumulated arguments per tool-call index (never leaked)
-            last_chunk_id: str = ""
-            buf = b""
-            while True:
-                chunk = resp.read(256)
-                if not chunk:
-                    break
-                buf += chunk
-                while b"\n" in buf:
-                    raw_line, buf = buf.split(b"\n", 1)
-                    line = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+        self.wfile.flush()
+        if self.command == "HEAD" or resp.status in (204, 304) or 100 <= resp.status < 200:
+            return
+        if rewrite:
+            self._relay_sse(resp)
+            return
+        while True:
+            chunk = resp.read1(READ_SIZE)
+            if not chunk:
+                break
+            self._write(chunk)
 
-                    # Step 1: Strip args from line (accumulate into arg_buf).
-                    line, is_finish, cid = _strip_args_from_line(line, arg_buf)
-                    if cid:
-                        last_chunk_id = cid
+    def _relay_sse(self, resp) -> None:
+        tool_names: dict = {}
+        pending: list = []   # buffered lines awaiting a name for unknown indices
+        arg_buf: dict = {}   # accumulated arguments per tool-call index (never leaked)
+        last_chunk_id = ""
+        buf = b""
 
-                    # Step 2: Scan (stripped) line for name-sets to unblock pending.
-                    if line is not None:
-                        _, tcs = _parse_tool_calls(line)
-                        for tc in tcs:
-                            fn = tc.get("function")
-                            if isinstance(fn, dict):
-                                name = fn.get("name")
-                                if name is not None:
-                                    tool_names[tc.get("index", 0)] = name
+        def emit(text: str) -> None:
+            self._write(text.encode())
 
-                    # Step 3: Flush name-buffer before emitting corrections or finish.
-                    if pending:
-                        for flushed in _flush_buffered(pending, tool_names):
-                            self.wfile.write((flushed + "\n").encode())
-                            self.wfile.flush()
-                        pending.clear()
+        while True:
+            chunk = resp.read1(READ_SIZE)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                raw_line, buf = buf.split(b"\n", 1)
+                line = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+                try:
+                    last_chunk_id = self._sse_line(line, tool_names, pending, arg_buf,
+                                                   last_chunk_id, emit)
+                except CLIENT_GONE:
+                    raise
+                except Exception as e:   # never lose a line to a bug in the fixer
+                    _dbg(f"SSE_FIX_SKIPPED err={e!r} line={line[:200]!r}")
+                    emit(line + "\n")
 
-                    # Step 4: Before finish_reason, emit complete repaired arguments.
-                    # Each correction is followed by \n\n so it forms a separate SSE event.
-                    # Without the blank line, @ai-sdk concatenates all corrections + finish
-                    # into one multi-data event and fails to JSON.parse the concatenation.
-                    if is_finish and arg_buf:
-                        for corr in _arg_correction_lines(arg_buf, last_chunk_id):
-                            self.wfile.write((corr + "\n\n").encode())
-                            self.wfile.flush()
-                        arg_buf.clear()
+        # End of stream: flush any remaining buffered items.
+        if arg_buf:
+            for corr in _arg_correction_lines(arg_buf, last_chunk_id):
+                emit(corr + "\n\n")
+        if pending:
+            for flushed in _flush_buffered(pending, tool_names):
+                emit(flushed + "\n")
+        if buf:
+            line = buf.decode("utf-8", errors="replace").rstrip("\r")
+            try:
+                stripped_line, _, _ = _strip_args_from_line(line, arg_buf)
+                out = stripped_line if stripped_line is not None else line
+                result = _process_line(out, tool_names)
+                emit((result if result is not None else out) + "\n")
+            except CLIENT_GONE:
+                raise
+            except Exception:
+                emit(line + "\n")
 
-                    # Step 5: Emit/buffer the (stripped) line through name-fix logic.
-                    if line is None:
-                        pass  # suppressed: was an arguments-only chunk
-                    elif line.strip() == "data: [DONE]":
-                        # Safety flush: emit any remaining args before [DONE].
-                        if arg_buf:
-                            for corr in _arg_correction_lines(arg_buf, last_chunk_id):
-                                self.wfile.write((corr + "\n\n").encode())
-                                self.wfile.flush()
-                            arg_buf.clear()
-                        self.wfile.write((line + "\n").encode())
-                        self.wfile.flush()
-                    else:
-                        result = _process_line(line, tool_names)
-                        if result is None:
-                            # Name still unknown — buffer it, but cap buffer size
-                            pending.append(line)
-                            if len(pending) >= LOOKAHEAD:
-                                for flushed in _flush_buffered(pending, tool_names):
-                                    self.wfile.write((flushed + "\n").encode())
-                                    self.wfile.flush()
-                                pending.clear()
-                        else:
-                            self.wfile.write((result + "\n").encode())
-                            self.wfile.flush()
+    @staticmethod
+    def _sse_line(line, tool_names, pending, arg_buf, last_chunk_id, emit) -> str:
+        """One SSE line through the tool-call fixes. Returns the updated last chunk id."""
+        # Step 1: Strip args from line (accumulate into arg_buf).
+        line, is_finish, cid = _strip_args_from_line(line, arg_buf)
+        if cid:
+            last_chunk_id = cid
 
-            # End of stream: flush any remaining buffered items.
+        # Step 2: Scan (stripped) line for name-sets to unblock pending.
+        if line is not None:
+            _, tcs = _parse_tool_calls(line)
+            for tc in tcs:
+                fn = tc.get("function")
+                if isinstance(fn, dict):
+                    name = fn.get("name")
+                    if name is not None:
+                        tool_names[tc.get("index", 0)] = name
+
+        # Step 3: Flush name-buffer before emitting corrections or finish.
+        if pending:
+            for flushed in _flush_buffered(pending, tool_names):
+                emit(flushed + "\n")
+            pending.clear()
+
+        # Step 4: Before finish_reason, emit complete repaired arguments.
+        # Each correction is followed by \n\n so it forms a separate SSE event.
+        # Without the blank line, @ai-sdk concatenates all corrections + finish
+        # into one multi-data event and fails to JSON.parse the concatenation.
+        if is_finish and arg_buf:
+            for corr in _arg_correction_lines(arg_buf, last_chunk_id):
+                emit(corr + "\n\n")
+            arg_buf.clear()
+
+        # Step 5: Emit/buffer the (stripped) line through name-fix logic.
+        if line is None:
+            pass  # suppressed: was an arguments-only chunk
+        elif line.strip() == "data: [DONE]":
+            # Safety flush: emit any remaining args before [DONE].
             if arg_buf:
                 for corr in _arg_correction_lines(arg_buf, last_chunk_id):
-                    self.wfile.write((corr + "\n\n").encode())
-                    self.wfile.flush()
-            if pending:
-                for flushed in _flush_buffered(pending, tool_names):
-                    self.wfile.write((flushed + "\n").encode())
-                    self.wfile.flush()
-            if buf:
-                line = buf.decode("utf-8", errors="replace").rstrip("\r")
-                stripped_line, _, _ = _strip_args_from_line(line, arg_buf)
-                emit = stripped_line if stripped_line is not None else line
-                self.wfile.write((_process_line(emit, tool_names) or emit + "\n").encode())
-                self.wfile.flush()
+                    emit(corr + "\n\n")
+                arg_buf.clear()
+            emit(line + "\n")
         else:
-            self.wfile.write(resp.read())
+            result = _process_line(line, tool_names)
+            if result is None:
+                # Name still unknown — buffer it, but cap buffer size
+                pending.append(line)
+                if len(pending) >= LOOKAHEAD:
+                    for flushed in _flush_buffered(pending, tool_names):
+                        emit(flushed + "\n")
+                    pending.clear()
+            else:
+                emit(result + "\n")
+        return last_chunk_id
 
-    do_GET = do_POST = do_PUT = do_DELETE = _proxy
+    do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _proxy
 
 
-def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
-    # Loopback by default. LLMPROXY_HOST=0.0.0.0 lets LAN clients use the shim,
-    # which they need for the image trim: llama-swap on :8080 is LAN-reachable
-    # but returns vLLM's 400 untouched.
-    host = os.environ.get("LLMPROXY_HOST", "127.0.0.1").strip() or "127.0.0.1"
-    server = http.server.ThreadingHTTPServer((host, port), _Handler)
-    print(f"llmproxy {host}:{port} → {UPSTREAM}  (Ctrl-C to stop)", flush=True)
+class ProxyServer(http.server.ThreadingHTTPServer):
+    """Threaded server sized for a fleet. The stdlib default listen backlog is 5, and a bench
+    opening 32+ streams at once (or llmpanel plus a web UI plus agents) overflows it: Linux
+    then drops SYNs and the client stalls on a retransmit. Daemon threads, so an open log
+    stream never blocks shutdown."""
+    daemon_threads = True
+    request_queue_size = 1024
+    allow_reuse_address = True
+    block_on_close = False
+
+
+class _V6Server(ProxyServer):
+    address_family = socket.AF_INET6
+
+
+class _DualStackServer(_V6Server):
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (OSError, AttributeError):
+            pass
+        super().server_bind()
+
+
+def make_server(host: str, port: int):
+    """Bind the proxy. A wildcard host (0.0.0.0, :: or empty) binds IPv6 and IPv4 together,
+    as llama-swap's Go listener on `0.0.0.0:PORT` did (Go makes that dual-stack), so a client
+    whose `localhost` resolves to ::1 still connects. Falls back to IPv4-only when the host
+    has no IPv6."""
+    if host in ("", "0.0.0.0", "::"):
+        try:
+            return _DualStackServer(("::", port), _Handler)
+        except OSError as e:
+            if host == "::" or e.errno == errno.EADDRINUSE:
+                raise
+        return ProxyServer(("0.0.0.0", port), _Handler)
+    if ":" in host:
+        return _V6Server((host, port), _Handler)
+    return ProxyServer((host, port), _Handler)
+
+
+def parse_args(argv, environ=None):
+    """(host, port, upstream): argv wins, then env, then the standalone defaults."""
+    environ = os.environ if environ is None else environ
+    ap = argparse.ArgumentParser(prog="llmproxy", description="llmstack proxy (see header)")
+    ap.add_argument("port", nargs="?", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--host", default=None)
+    ap.add_argument("--upstream", default=None)
+    a = ap.parse_args(argv)
+    # Loopback by default. 0.0.0.0 lets LAN clients in; llmctl up's front proxy always
+    # passes --host 0.0.0.0.
+    host = a.host if a.host is not None else (environ.get("LLMPROXY_HOST", "").strip()
+                                              or "127.0.0.1")
+    upstream = (a.upstream or environ.get("LLMPROXY_UPSTREAM", "").strip()
+                or DEFAULT_UPSTREAM).rstrip("/")
+    u = urllib.parse.urlsplit(upstream)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        ap.error(f"upstream must be an http(s) URL, got {upstream!r}")
+    return host, a.port, upstream
+
+
+def main(argv=None):
+    global UPSTREAM
+    host, port, UPSTREAM = parse_args(sys.argv[1:] if argv is None else argv)
+    server = make_server(host, port)
+    print(f"llmproxy {server.server_address[0]}:{port} → {UPSTREAM}  (Ctrl-C to stop)",
+          flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
