@@ -156,6 +156,16 @@ full key table is in `tui/README.md`; keep the status-bar hint in `renderStatus`
 
 ---
 
+## Talking to the router
+
+`--url` defaults to `http://127.0.0.1:8080`, which `llmctl up` now serves with `bin/llmproxy`
+in front of llama-swap (`127.0.0.1:8081`). The proxy is a transparent pass-through, so the
+panel needs no changes; if an endpoint misbehaves only through `:8080`, compare against
+`--url http://127.0.0.1:8081` before blaming llama-swap. The Logs panel tails
+`llama-swap.log` as before; the proxy's own log is `llmproxy-front.log`.
+
+---
+
 ## Testing without a live llama-swap
 
 Tests use stubs for all external calls (HTTP, subprocess). Do not add tests that

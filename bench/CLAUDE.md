@@ -157,13 +157,26 @@ with the model's own recipe failing the same way, so it was not adopted.
    to the 2D grid (`docs/rdna4-long-context.md`, gate 4). Unique prompts mean continuous real prefill, which
    is exactly the regime a `--prewarm` matrix does not measure.
 5. Keep throwaway routers and containers on a separate port and name, and leave the shipped profile untouched
-   until every step passes.
+   until every step passes. **Not 8081**: `llmctl up` runs the production llama-swap there, behind the
+   `:8080` front proxy. `run_comparison.py` defaults to 8082 (`LLMSTACK_COMPARE_BASE`).
 
 ---
 
 ## Harness traps
 
 Each of these produced a wrong number or a wasted run here at least once.
+
+### `:8080` is a Python proxy now, not llama-swap
+
+`llmctl up` puts `bin/llmproxy` on `:8080` with llama-swap behind it on `127.0.0.1:8081`.
+Every script here still defaults to `:8080` and works through it, but the proxy relays every
+byte in a Python thread, and **its cost at 32+ concurrent streams has not been measured**.
+For any number that will be compared with `bench/baselines/` (all recorded straight against
+llama-swap), pass `--url http://127.0.0.1:8081/v1/chat/completions` (`depth_bench.py` also
+reads `LLMSTACK_URL`). Under `LLMSTACK_NO_PROXY=1 llmctl up` llama-swap is on `:8080` again.
+`llmctl bench` always targets the router directly.
+The same goes for `scripts/llmband`: its step-rate baselines were taken against llama-swap,
+so classify with `--base http://127.0.0.1:8081`.
 
 ### `--url` is the FULL endpoint, not a base
 
@@ -389,7 +402,7 @@ README's "Reading a live `llmpanel` peak" section and
 ```bash
 python3 bench/concurrent_bench.py \
   --model qwen3.8-27b-code \
-  --url http://127.0.0.1:8080/v1/chat/completions \
+  --url http://127.0.0.1:8081/v1/chat/completions \
   --sweep 1,2,4,8,16 \
   --prompt all \
   --no-thinking \

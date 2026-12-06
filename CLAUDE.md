@@ -20,13 +20,13 @@ VRAM budget is the primary constraint on every model and config decision.
 ## Stack architecture
 
 ```
-Claude Code / OpenCode / curl
+Claude Code / OpenCode / llmpanel / benches / curl / LAN clients
         │
         ▼
-  llmproxy :9000          ← optional SSE fix shim (for @ai-sdk clients)
-        │
+  llmproxy 0.0.0.0:8080        ← front proxy (default): SSE tool-call fix, image trim,
+        │                         transparent pass-through for everything else
         ▼
-  llama-swap :8080         ← router (host process, no container)
+  llama-swap 127.0.0.1:8081    ← router (host process, no container), loopback only
         │
         ├── vLLM container :9100+    (FP8 / AWQ / safetensors)
         └── llama-server container :9100+  (GGUF / Vulkan)
@@ -34,25 +34,41 @@ Claude Code / OpenCode / curl
 
 | Component | Port | Process | Managed by |
 |-----------|------|---------|-----------|
-| llama-swap | :8080 | host | `llmctl up/down` |
-| llmproxy | :9000 | host | `llmctl proxy-up/down` |
+| llmproxy (front proxy) | 0.0.0.0:8080 | host | `llmctl up/down` |
+| llama-swap | 127.0.0.1:8081 | host | `llmctl up/down` |
+| llmproxy (legacy shim) | 127.0.0.1:9000 | host | `llmctl proxy-up/down` (optional; forwards to the router) |
 | vLLM backends | :9100+ | podman container | llama-swap |
 | llama-server | :9100+ | podman container | llama-swap |
 
+`LLMSTACK_NO_PROXY=1 llmctl up` is the escape hatch: llama-swap directly on `0.0.0.0:8080`, no
+front proxy (the layout before 2026-12). Ports: `LLMSTACK_PORT` (public, 8080),
+`LLMSTACK_ROUTER_PORT` (internal, 8081). **8081 is taken by the production router now: put
+side/canary llama-swaps on another port** (`bench/run_comparison.py` defaults to 8082).
+llmctl's own calls (`swap`, `unload`, `status`, `bench`) go to the router directly. If the front
+proxy fails to start, `llmctl up` stops llama-swap again and exits 1.
+
+**Benchmarks through `:8080` pass through a Python proxy, and its cost at high concurrency has
+NOT been measured.** For figures comparable with `bench/baselines/`, target the router:
+`--url http://127.0.0.1:8081/v1/chat/completions` (`:8080` under `LLMSTACK_NO_PROXY=1`).
+`llmctl bench` already does.
+
 Container naming: `llmstack-vllm-<profile-id>` / `llmstack-llama-<profile-id>`  
-State files: `~/.local/share/llmstack/llama-swap.{pid,log}`, `llmproxy.{pid,log}`
+State files: `~/.local/share/llmstack/llama-swap.{pid,log}`, `llmproxy-front.{pid,log}` (front
+proxy), `router.json` (running layout), `llmproxy.{pid,log}` (legacy :9000 shim)
 
 ---
 
 ## Key commands
 
 ```bash
-llmctl up                        # start llama-swap router
+llmctl up                        # start llama-swap (127.0.0.1:8081) + front proxy (:8080)
+LLMSTACK_NO_PROXY=1 llmctl up    # escape hatch: llama-swap directly on :8080, no proxy
 llmctl swap qwen3.6-35b-code     # load a model (blocks until healthy)
-llmctl status                    # show running state + VRAM
+llmctl status                    # router + front proxy state, loaded models, VRAM
 llmctl hw                        # detected GPUs/RAM + which profiles this hardware can run
 llmctl list --all                # list shows only runnable profiles by default
 llmctl logs qwen3.6-35b-code     # tail container log (essential for debugging startup)
+llmctl logs proxy                # tail the front proxy log
 llmctl unload                    # free VRAM, keep router running
 llmctl down                      # stop everything
 llmpanel                         # TUI: inference metrics, GPU, model list, config, logs

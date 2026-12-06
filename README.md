@@ -66,14 +66,16 @@ llmpanel
 | Client | Setting |
 |--------|---------|
 | Claude Code | `ANTHROPIC_BASE_URL=http://localhost:8080/v1` |
-| OpenCode | `baseURL: http://localhost:9000/v1` (via llmproxy — see below) |
+| OpenCode | `baseURL: http://localhost:8080/v1` (`:9000`, the legacy shim, still works) |
 | Continue.dev | `apiBase: http://localhost:8080/v1` |
 | aichat / llm CLI | `--url http://localhost:8080/v1` |
 | curl / scripts | `http://localhost:8080/v1/chat/completions` |
 
-> **OpenCode note:** OpenCode uses `@ai-sdk/openai-compatible` which has a
-> strict tool-call streaming validator. Point it at `:9000` (llmproxy) rather
-> than `:8080` directly. See `docs/workarounds.md`.
+> **`:8080` is llmproxy, not llama-swap.** `llmctl up` puts `bin/llmproxy` in front of the
+> router, so every client gets its fixes (tool-call SSE names for `@ai-sdk` clients such as
+> OpenCode, and trimming of excess images) with no config change. llama-swap itself listens
+> on `127.0.0.1:8081`. `LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout. See
+> `docs/workarounds.md`.
 
 ---
 
@@ -256,9 +258,10 @@ all in **[docs/benchmarks.md](docs/benchmarks.md)**.
 ## CLI reference (`llmctl`)
 
 ```
-llmctl up                 start llama-swap (auto-downloads binary if missing)
-llmctl down               stop llama-swap
-llmctl status             running state, loaded models, GPU VRAM snapshot
+llmctl up                 start llama-swap on 127.0.0.1:8081 + llmproxy on :8080 (auto-downloads binary)
+                          LLMSTACK_NO_PROXY=1: llama-swap directly on :8080, no proxy
+llmctl down               stop the front proxy and llama-swap
+llmctl status             both processes, loaded models, GPU VRAM snapshot
 llmctl list [--all]       list profiles this hardware can run [* = loaded]; --all shows every profile
 llmctl hw [--json]        detected GPUs / RAM and which profiles fit (LLMSTACK_GPU_COUNT=N simulates)
 llmctl swap <profile>     load a model and wait until ready (refuses unsupported ones; --force overrides, expect the start to fail)
@@ -266,10 +269,11 @@ llmctl unload             unload all backends, free VRAM (llama-swap stays up)
 llmctl pick               interactive fzf / numbered picker
 llmctl logs               tail the llama-swap process log
 llmctl logs <profile>     tail a model's container log
-llmctl bench [profile]    run concurrent benchmark
-llmctl proxy-up           start llmproxy shim on :9000
-llmctl proxy-down         stop llmproxy shim
-llmctl proxy-status       show llmproxy state
+llmctl logs proxy         tail the front proxy's log
+llmctl bench [profile]    run concurrent benchmark (against the router directly)
+llmctl proxy-up           start the legacy llmproxy shim on :9000
+llmctl proxy-down         stop the legacy shim
+llmctl proxy-status       show the legacy shim's state
 ```
 
 Full reference: [`docs/llmctl.md`](docs/llmctl.md)
@@ -368,16 +372,21 @@ Full reference: [`tui/README.md`](tui/README.md)
 ## Architecture
 
 ```
-Clients  ──►  llmproxy :9000  ──►  llama-swap :8080  ──►  vLLM container    :910x
-                (optional)              (router)       └──►  llama-server      :910x
+Clients  ──►  llmproxy 0.0.0.0:8080  ──►  llama-swap 127.0.0.1:8081  ──►  vLLM container    :910x
+              (front proxy, default)            (router)            └──►  llama-server      :910x
 ```
 
 - **llama-swap** runs on the host; one OpenAI endpoint, backends loaded on demand
 - Each backend is a rootless podman container with GPU device passthrough
-- **llmproxy** is an HTTP shim that fixes vLLM SSE tool-call streaming for `@ai-sdk` clients
+- **llmproxy** is the front door on `:8080`: a transparent pass-through that fixes vLLM SSE
+  tool-call streaming for `@ai-sdk` clients and trims excess images. `LLMSTACK_NO_PROXY=1
+  llmctl up` runs llama-swap directly on `:8080` instead. Throughput through the proxy at
+  high concurrency has **not** been measured and may read lower; benchmark the router
+  directly at `http://127.0.0.1:8081/v1/chat/completions` for numbers comparable with
+  `bench/baselines/`
 - Models swap by `model` field routing; TTL-based auto-unload configurable per profile
 - Compilation caches (`.vllm-cache/`, `.triton-cache/`) are mounted into vLLM containers so Inductor kernels survive restarts
-- No reverse proxy in default config — clients hit `:8080` (or `:9000` via llmproxy) directly
+- No TLS or auth: `:8080` is reachable from the LAN, as llama-swap was before
 
 ---
 
@@ -401,8 +410,9 @@ Clients  ──►  llmproxy :9000  ──►  llama-swap :8080  ──►  vLLM
 | vLLM fails to start | `llmctl logs <profile>`; confirm image exists with `podman images` |
 | GGUF model not found | Verify path in `config/models.yaml` matches `/mnt/models/llm/...` |
 | GPU not visible in container | Check user is in `video` and `render` groups: `groups` |
-| Tool call errors in OpenCode | Use llmproxy (`llmctl proxy-up`); see `docs/workarounds.md` |
-| `Expected 'function.name' to be a string` | Same — llmproxy fixes this; point client at `:9000` |
+| Tool call errors in OpenCode | Check the front proxy is up (`llmctl status`); see `docs/workarounds.md` |
+| `Expected 'function.name' to be a string` | Same — the client is bypassing llmproxy (escape hatch, or pointed at `:8081`) |
+| `502` with `"type": "llmproxy_error"` | The front proxy cannot reach llama-swap: `llmctl status`, then `llmctl down && llmctl up` |
 
 ---
 

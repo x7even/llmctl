@@ -36,14 +36,16 @@ Requires Go 1.24+. The Makefile auto-detects `go` on `$PATH` or falls back to
 llmpanel
 ```
 
-Connects to llama-swap at `http://127.0.0.1:8080` by default. llama-swap must
-already be running (`llmctl up`).
+Connects to `http://127.0.0.1:8080` by default. Since `llmctl up` puts `bin/llmproxy` on
+`:8080` in front of llama-swap (which moved to `127.0.0.1:8081`), llmpanel's requests pass
+through the proxy unchanged; `--url http://127.0.0.1:8081` talks to llama-swap directly.
+The stack must already be running (`llmctl up`).
 
 **Flags:**
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--url URL` | `http://127.0.0.1:8080` | llama-swap base URL |
+| `--url URL` | `http://127.0.0.1:8080` | Router base URL (front proxy by default; llama-swap itself is on `:8081`) |
 | `--interval DURATION` | `1s` | Poll interval. One of: `500ms` `1s` `2s` `5s` `15s` |
 | `--config PATH` | `~/ai/llmstack/config/models.yaml` | Path to models.yaml |
 | `--log PATH` | `~/.local/share/llmstack/llama-swap.log` | Log file to tail |

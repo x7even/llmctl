@@ -40,32 +40,55 @@ omits the name there.
 `bin/llmproxy` is a thin HTTP proxy that intercepts SSE streams and deletes
 the `"name": null` field before forwarding to the client.
 
+**It is the front door by default.** `llmctl up` runs it on `0.0.0.0:8080` with llama-swap
+behind it on `127.0.0.1:8081`, so every client on `:8080` gets this fix (and the image trim
+below) without changing its URL:
+
 ```
-OpenCode :9000 → llmproxy → llama-swap :8080 → vLLM :910x
+clients :8080 → llmproxy (front proxy) → llama-swap 127.0.0.1:8081 → vLLM :910x
 ```
 
-`~/.config/opencode/opencode.json` points to `:9000` (the proxy).
+PID file: `~/.local/share/llmstack/llmproxy-front.pid`
+Log file: `~/.local/share/llmstack/llmproxy-front.log` (`llmctl logs proxy`)
 
-Managed via llmctl:
+`LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout (llama-swap directly on `:8080`, no
+proxy). The legacy shim on `:9000` still exists for clients configured for it, and forwards
+to wherever the router listens:
 
 ```bash
-llmctl proxy-up       # start proxy on :9000
-llmctl proxy-down     # stop proxy
+llmctl proxy-up       # start the shim on :9000
+llmctl proxy-down     # stop it
 llmctl proxy-status   # check state
 ```
 
 PID file: `~/.local/share/llmstack/llmproxy.pid`
 Log file: `~/.local/share/llmstack/llmproxy.log`
 
+Since everything on `:8080` now passes through it (llmpanel, the llama-swap web UI and its
+log/event streams, benches), the proxy is a general pass-through: any method, any status
+and body unchanged, streams relayed as they arrive, redirects passed to the client, a client
+disconnect closed through to the upstream. The SSE rewrite applies only to
+`POST .../chat/completions`; llama-swap's own streams pass through byte for byte. If it
+cannot reach llama-swap it answers `502` with `{"error": {"type": "llmproxy_error", ...}}`.
+
+**Throughput through it is not measured.** It is a threaded Python process relaying every
+byte; at 32+ concurrent streams a benchmark through `:8080` may read lower than the router
+delivers. Benchmarks meant to be comparable with `bench/baselines/` should target the router
+directly: `--url http://127.0.0.1:8081/v1/chat/completions` (`:8080` under
+`LLMSTACK_NO_PROXY=1`). `llmctl bench` already does.
+
 ### Removing the workaround
 
 When vLLM fixes the null serialisation (check release notes for "tool_call
 streaming" or "SSE null name"), do the following:
 
-1. `llmctl proxy-down`
-2. In `~/.config/opencode/opencode.json`, change `baseURL` port from `9000`
-   back to `8080`
-3. The `bin/llmproxy` file and `proxy-*` llmctl commands can then be removed
+1. Check the image-trim workaround below is no longer needed either: the same proxy
+   provides it, so removing the proxy brings the image-count 400s back
+2. Run the stack with `LLMSTACK_NO_PROXY=1 llmctl up` (or make that the default in
+   `bin/llmctl`), and `llmctl proxy-down`
+3. In `~/.config/opencode/opencode.json`, change `baseURL` port from `9000`
+   back to `8080` if it still points at the shim
+4. The `bin/llmproxy` file and `proxy-*` llmctl commands can then be removed
 
 ### Upstream tracking
 
@@ -104,7 +127,8 @@ recent and replaces each older one with a text part:
 
 With a limit of 0 every image is replaced, with wording that says the model is text-only.
 Message order and every other part are left alone. The proxy logs one line per trimmed
-request to `llmproxy.log`, with the model, `had`, `kept` and `limit`, and adds the response
+request to its log (`llmproxy-front.log` for the front proxy, `llmproxy.log` for the
+`:9000` shim), with the model, `had`, `kept` and `limit`, and adds the response
 header `X-LLMProxy-Images-Dropped: <n>`.
 
 It only acts when it knows the limit. Requests pass through byte-for-byte unchanged in
@@ -117,7 +141,8 @@ The config is re-read when its mtime changes, so an edited `models.yaml` takes e
 without restarting the proxy.
 
 - **Opt-out:** start the proxy with `LLMPROXY_TRIM_IMAGES=0` in its environment.
-  `llmctl proxy-up` passes its own environment through, so
-  `LLMPROXY_TRIM_IMAGES=0 llmctl proxy-up` works. The default is on.
-- **Scope:** only clients pointed at the proxy port (`:9000`) get this. A client talking to
-  llama-swap on `:8080` directly still gets the 400.
+  `llmctl up` and `llmctl proxy-up` pass their environment through, so
+  `LLMPROXY_TRIM_IMAGES=0 llmctl up` works (after `llmctl down`). The default is on.
+- **Scope:** every client on `:8080` in the default layout, and on the `:9000` shim. Under
+  `LLMSTACK_NO_PROXY=1`, or for a client talking to llama-swap's internal port `8081`
+  directly, the 400 comes back.

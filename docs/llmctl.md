@@ -15,57 +15,107 @@ ln -sf "$(pwd)/bin/llmctl" ~/.local/bin/llmctl
 
 ### `llmctl up`
 
-Start llama-swap. If the binary is not present it is downloaded automatically
-from the llama-swap GitHub releases.
+Start the stack. If the llama-swap binary is not present it is downloaded
+automatically from the llama-swap GitHub releases.
 
 ```
 llmctl up
 ```
 
-- Starts llama-swap as a background process on `:8080`
-- Writes PID to `~/.local/share/llmstack/llama-swap.pid`
-- Appends stdout/stderr to `~/.local/share/llmstack/llama-swap.log`
-- Polls `/v1/models` for up to 10 s and prints "Ready." when healthy
-- No-op if already running
+By default the stack has two processes, so that every client on `:8080` goes through
+`bin/llmproxy` (tool-call SSE fix, image trimming) without changing its URL:
+
+```
+clients ──► llmproxy 0.0.0.0:8080 (front proxy) ──► llama-swap 127.0.0.1:8081 ──► vLLM / llama-server :91xx
+```
+
+- Starts llama-swap on `127.0.0.1:8081` (loopback only), writes its PID to
+  `~/.local/share/llmstack/llama-swap.pid` and appends its output to `llama-swap.log`
+- Polls the router's `/v1/models` for up to 10 s
+- Starts `bin/llmproxy --host 0.0.0.0 --upstream http://127.0.0.1:8081 8080`, writes
+  `llmproxy-front.pid` and appends to `llmproxy-front.log`, and waits up to 10 s for
+  `:8080/v1/models` to answer through it. `0.0.0.0` binds IPv4 and IPv6, so LAN clients
+  reach `:8080` exactly as they reached llama-swap before
+- Records the layout in `~/.local/share/llmstack/router.json`
+  (`{"mode": "proxy", "router_port": 8081, "public_port": 8080}`); every other llmctl
+  command reads it to find the router
+- Refuses to start (exit 1, nothing launched) if `:8080` or `:8081` is already taken
+
+**If the front proxy fails to start**, `llmctl up` stops llama-swap again, removes the
+state file, prints the proxy log path and exits 1. The stack is either fully up or down,
+never a router on a loopback port nobody can reach. To run without the proxy, use the
+escape hatch below.
+
+**Already running:** `up` is idempotent. If the router is up but the front proxy has died,
+`up` restarts only the proxy (the loaded model is untouched). If the running stack was
+started without a front proxy (escape hatch, or by an llmctl older than this layout), `up`
+leaves it alone and says `llmctl down && llmctl up` is needed to switch layouts.
+
+**Escape hatch:** `LLMSTACK_NO_PROXY=1 llmctl up` is the old layout: llama-swap directly
+on `0.0.0.0:8080`, no front proxy. Use it if the proxy misbehaves, or to benchmark the
+router with nothing in front of it.
+
+| env var | default | meaning |
+|---------|---------|---------|
+| `LLMSTACK_NO_PROXY` | unset | `1`/`true`/`yes`/`on`: no front proxy, llama-swap on the public port |
+| `LLMSTACK_PORT` | `8080` | public port (front proxy, or llama-swap under the escape hatch) |
+| `LLMSTACK_ROUTER_PORT` | `8081` | llama-swap's loopback port behind the front proxy |
+
+llmctl's own calls (`swap`, `unload`, `status`, health waits, `bench`) go to the router
+directly on its internal port, so they work even if the front proxy is down.
+
+**Throughput through the proxy is not measured.** The front proxy is a threaded Python
+process that relays every byte. At high concurrency (32+ streams) a benchmark through
+`:8080` may read lower than the router itself delivers, and this has NOT been measured.
+`llmctl bench` already targets the router directly. For `bench/*.py` numbers comparable
+with `bench/baselines/`, pass `--url http://127.0.0.1:8081/v1/chat/completions`
+(or `:8080` under `LLMSTACK_NO_PROXY=1`).
 
 ---
 
 ### `llmctl down`
 
-Stop llama-swap gracefully.
+Stop the front proxy, then llama-swap.
 
 ```
 llmctl down
 ```
 
-- Sends SIGTERM to the llama-swap process
-- Waits up to 20 s for the port to be released
-- Removes the PID file
+- Stops the front proxy first, so clients get a refused connection instead of a run of 502s
+- Sends SIGTERM to llama-swap and waits up to 20 s for it to exit
+- Removes both PID files and `router.json`
+- A PID file whose process is not ours (checked against `/proc/<pid>/cmdline`) is treated
+  as stale and removed, never signalled
 
 Does **not** stop individual backend containers — those are stopped by
 llama-swap itself as part of its shutdown sequence, or after their TTL elapses.
+Does not stop the legacy `:9000` shim (`llmctl proxy-down`).
 
 ---
 
 ### `llmctl status`
 
-Show running state, loaded models, and a quick VRAM snapshot.
+Show running state of both processes, loaded models, and a quick VRAM snapshot.
 
 ```
 llmctl status
 ```
 
-Example output:
+Example output (default layout):
 ```
-llama-swap: RUNNING  pid=12345  port=8080
+llama-swap: RUNNING  pid=12345  port=8081 (127.0.0.1, internal)
+front proxy: RUNNING  pid=12346  port=8080 → :8081
 Loaded models (1):
   • qwen3.8-27b-code
 
 GPU VRAM:
   GPU[0]  : VRAM Total Memory (B): 34208743424
-  GPU[0]  : VRAM Total Used Memory (B): 33012345678
   ...
 ```
+
+If the front proxy has died, status shows `front proxy: STOPPED` and a warning that
+clients on `:8080` cannot reach llama-swap; `llmctl up` restarts it. Under the escape hatch
+the first line reads `llama-swap: RUNNING  pid=12345  port=8080  (no front proxy)`.
 
 ---
 
@@ -201,7 +251,7 @@ llmctl unload
 ```
 
 - Calls `GET /unload` on llama-swap, which stops all backend containers
-- llama-swap remains running on `:8080` and is ready for the next `swap`
+- llama-swap (and the front proxy) remain running and ready for the next `swap`
 - Use this to free VRAM for other workloads (LM Studio, rocm benchmarks,
   compute tasks) without a full `down`/`up` cycle
 
@@ -250,6 +300,9 @@ llmctl logs
 
 # Tail a specific model's container log (vLLM or llama-server output)
 llmctl logs qwen3.8-27b-code
+
+# Tail the front proxy's log (startup, tracebacks)
+llmctl logs proxy
 ```
 
 Without a profile argument, tails `~/.local/share/llmstack/llama-swap.log`
@@ -275,6 +328,9 @@ Wraps `bench/concurrent_bench.py`. Prints aggregate tok/s, TTFT, and per-GPU VRA
 A profile this hardware cannot run is refused with the same exit-2 message as `swap`
 (the router would otherwise load it by name); `llmctl bench --force <profile>` skips that check.
 Used to establish throughput baselines and detect regressions after config changes.
+It targets the router's internal port directly (`--url http://127.0.0.1:8081/...` in the
+default layout), so its figures stay comparable with `bench/baselines/` and do not include
+the front proxy.
 
 For a full sweep across all prompt sizes and concurrency levels:
 ```bash
@@ -283,14 +339,23 @@ python3 bench/concurrent_bench.py \
   --sweep 1,2,4,8,16 \
   --prompt all \
   --no-thinking \
+  --url http://127.0.0.1:8081/v1/chat/completions \
   --save bench/baselines/qwen3.8-27b-code-$(date +%Y%m%d).json
 ```
+
+The `--url` above reaches llama-swap directly. Without it, `bench/*.py` scripts default to
+`:8080`, which is now the front proxy: they still work, but throughput through a Python
+proxy at 32+ streams has not been measured and may read lower.
 
 ---
 
 ### `llmctl proxy-up`
 
-Start the `llmproxy` streaming shim on port 9000.
+Start the legacy `llmproxy` shim on port 9000.
+
+**Usually unnecessary now:** `llmctl up` already puts the same proxy in front of llama-swap
+on `:8080`. Keep `proxy-up` for clients still configured for `:9000`, or for running the
+proxy alongside an escape-hatch (`LLMSTACK_NO_PROXY=1`) stack.
 
 ```
 llmctl proxy-up
@@ -301,17 +366,21 @@ sent as `null` in tool-call SSE chunks, breaking `@ai-sdk/openai-compatible`
 clients (OpenCode). The proxy intercepts SSE streams and restores the name
 from earlier chunks.
 
-- Starts `bin/llmproxy` as a background process on `:9000`
-- Proxies to llama-swap on `:8080`
+- Starts `bin/llmproxy` as a background process on `127.0.0.1:9000`
+  (`LLMPROXY_HOST` changes the bind address)
+- Forwards to wherever the router actually listens: `127.0.0.1:8081` in the default
+  layout, `:8080` under the escape hatch (read from `router.json`). It does not chain
+  through the front proxy
 - Writes PID to `~/.local/share/llmstack/llmproxy.pid`
 - Appends log to `~/.local/share/llmstack/llmproxy.log`
 
-Point OpenCode (and similar clients) at `http://localhost:9000/v1`.
+Clients can use `http://localhost:8080/v1` (front proxy) or `http://localhost:9000/v1`.
 
 The proxy also trims chat requests that carry more images than the target profile accepts
 (`--limit-mm-per-prompt` or `--language-model-only`). It keeps the newest images and replaces
-older ones with a text note, instead of letting vLLM return a 400. This only applies to
-clients on `:9000`, not to `:8080`. Opt out with `LLMPROXY_TRIM_IMAGES=0 llmctl proxy-up`.
+older ones with a text note, instead of letting vLLM return a 400. In the default layout
+this applies on `:8080` too. Opt out with `LLMPROXY_TRIM_IMAGES=0` in the environment of
+`llmctl up` (front proxy) or `llmctl proxy-up` (shim).
 
 See `docs/workarounds.md` for full context and removal instructions.
 
@@ -337,7 +406,7 @@ llmctl proxy-status
 
 Example output:
 ```
-llmproxy: RUNNING  pid=23456  port=9000 → :8080
+llmproxy: RUNNING  pid=23456  port=9000 → http://127.0.0.1:8081
 ```
 
 ---
@@ -375,8 +444,12 @@ it.
 |------|---------|
 | `~/.local/share/llmstack/llama-swap.pid` | llama-swap process ID |
 | `~/.local/share/llmstack/llama-swap.log` | llama-swap stdout/stderr |
-| `~/.local/share/llmstack/llmproxy.pid` | llmproxy process ID |
-| `~/.local/share/llmstack/llmproxy.log` | llmproxy stdout/stderr |
+| `~/.local/share/llmstack/router.json` | Layout of the running stack (`mode`, `router_port`, `public_port`); absent means a stack from an older llmctl (llama-swap on `:8080`) |
+| `~/.local/share/llmstack/llmproxy-front.pid` | front proxy (`:8080`) process ID |
+| `~/.local/share/llmstack/llmproxy-front.log` | front proxy stdout/stderr |
+| `~/.local/share/llmstack/llmproxy.pid` | legacy `:9000` shim process ID |
+| `~/.local/share/llmstack/llmproxy.log` | legacy `:9000` shim stdout/stderr |
+| `~/.local/share/llmstack/llmproxy-debug.log` | both proxies' debug trace (tool-call fixes, image trims) |
 | `~/.local/bin/llama-swap` | llama-swap binary (auto-downloaded) |
 
 ---
@@ -390,7 +463,10 @@ it.
 | `swap` exits 2 "does not meet its hardware requirements" | The profile's `metadata.requires` is not met (`llmctl hw` shows why). Unset `LLMSTACK_GPU_COUNT` if you set it for a simulation; use `--force` only to knowingly override |
 | A profile is missing from `list` | Hidden for this hardware; `llmctl list --all` shows it with the reason |
 | `swap` returns no response | `llmctl logs <profile>` to see backend errors |
-| Port 8080 already in use | Another process is on 8080; `lsof -i :8080` to identify |
+| `up` says port(s) already in use | Another process is on 8080 or 8081 (often a side llama-swap); `ss -ltnp 'sport = :8081'` to identify. Side routers belong on another port, e.g. 8082 |
+| `up` says the front proxy failed to start | Read `llmproxy-front.log`; llama-swap was stopped again. `LLMSTACK_NO_PROXY=1 llmctl up` runs without it |
+| Clients on 8080 get `502` with `"type": "llmproxy_error"` | The front proxy cannot reach llama-swap; `llmctl status`, then `llmctl down && llmctl up` |
+| `status` shows `front proxy: STOPPED` | `llmctl up` restarts it without touching the loaded model |
 | `unload` no-ops silently | Nothing was loaded; llama-swap returns OK regardless |
-| `llmproxy` fails to start | Check that `bin/llmproxy` exists and Python 3 is available |
+| `llmproxy` (`proxy-up`) fails to start | Check that `bin/llmproxy` exists and Python 3 is available; `llmctl logs proxy` for the front proxy |
 | Container not found in `logs` | Profile uses a fixed container name (e.g. 122B GGUF); check `podman ps` |
