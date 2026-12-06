@@ -18,10 +18,24 @@
 #
 # Remove once vLLM fixes null-name serialisation upstream.
 # Track: https://github.com/vllm-project/vllm/issues — search "tool_call name null streaming"
+#
+# Request-side: image trimming. vLLM rejects a chat request carrying more images than the
+# profile's --limit-mm-per-prompt allows (or any image at all under --language-model-only)
+# with a 400 "At most N image(s) may be provided in one prompt". Agent harnesses stop dead on
+# that, and in a long chat images pile up in history until it trips. For POST
+# /v1/chat/completions the proxy reads the limit for the request's model from
+# config/models.yaml (profile names and aliases, re-read when the file's mtime changes), keeps
+# the N most recent images and replaces each older one with a text note. Anything it cannot
+# determine (GGUF profiles, unknown model, no flag, unparseable body) passes through untouched.
+# Opt out with LLMPROXY_TRIM_IMAGES=0.
 
 import http.server
 import json
+import os
+import re
+import shlex
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -30,6 +44,12 @@ UPSTREAM = "http://127.0.0.1:8080"
 DEFAULT_PORT = 9000
 DEBUG_LOG = Path.home() / ".local/share/llmstack/llmproxy-debug.log"
 LOOKAHEAD = 32   # max chunks to buffer per unknown-named tool call
+# Works whether called directly or via ~/.local/bin symlink (same as bin/llmctl).
+STACK_DIR = Path(__file__).resolve().parent.parent
+CONFIG_FILE = STACK_DIR / "config" / "models.yaml"
+TRIM_IMAGES = os.environ.get("LLMPROXY_TRIM_IMAGES", "1").strip().lower() not in (
+    "0", "false", "no", "off")
+IMAGE_PART_TYPES = ("image_url", "input_image", "image")
 
 
 def _dbg(msg: str) -> None:
@@ -246,6 +266,178 @@ def _flush_buffered(pending: list, tool_names: dict) -> list:
     return out
 
 
+# ── Image trimming (request side) ─────────────────────────────────────────────
+
+def _image_limit_from_cmd(cmd: str):
+    """Per-prompt image limit a vLLM cmd allows: 0 for --language-model-only, N for
+    --limit-mm-per-prompt '{"image": N, ...}', None when neither says."""
+    lines = [ln for ln in cmd.splitlines() if not ln.strip().startswith("#")]
+    try:
+        tokens = shlex.split("\n".join(lines))
+    except ValueError:
+        return None
+    limits = []
+    for i, tok in enumerate(tokens):
+        if tok == "--language-model-only":
+            limits.append(0)
+            continue
+        raw = None
+        if tok == "--limit-mm-per-prompt" and i + 1 < len(tokens):
+            raw = tokens[i + 1]
+        elif tok.startswith("--limit-mm-per-prompt="):
+            raw = tok.split("=", 1)[1]
+        if raw is None:
+            continue
+        try:
+            n = json.loads(raw).get("image")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(n, int) and not isinstance(n, bool) and n >= 0:
+            limits.append(n)
+    return min(limits) if limits else None
+
+
+def _parse_image_limits(text: str) -> dict:
+    """Map every profile name and alias under `models:` to its image limit (or None).
+    Line-based like bin/llmctl's _list_profiles: profiles at 2-space indent, keys at 4,
+    alias items at 6, and the cmd block is everything indented past `    cmd: |` up to the
+    next 4-space key or profile, so comments between profiles never leak into it."""
+    limits: dict = {}
+    in_models = False
+    current = None   # [profile_id, aliases, cmd_lines]
+    section = None   # "aliases" | "cmd" | None
+    profiles = []
+    for line in text.splitlines():
+        if line.strip() == "models:" and not line.startswith(" "):
+            in_models = True
+            continue
+        if not in_models:
+            continue
+        if line and not line.startswith((" ", "#")):
+            break   # next top-level key ends the models section
+        m = re.match(r"^  ([a-zA-Z0-9._-]+):\s*$", line)
+        if m:
+            current = [m.group(1), [], []]
+            profiles.append(current)
+            section = None
+            continue
+        if current is None:
+            continue
+        if re.match(r"^    [a-zA-Z0-9_-]+:", line):
+            key = line.strip().split(":", 1)[0]
+            section = key if key in ("aliases", "cmd") else None
+            continue
+        if section == "aliases":
+            am = re.match(r"^      - (.+)$", line)
+            if am:
+                current[1].append(am.group(1).strip().strip("'\""))
+        elif section == "cmd" and (line.startswith("      ") or not line.strip()):
+            current[2].append(line)
+    for pid, aliases, cmd_lines in profiles:
+        limit = _image_limit_from_cmd("\n".join(cmd_lines))
+        for name in [pid] + aliases:
+            limits.setdefault(name, limit)
+    return limits
+
+
+_limits_lock = threading.Lock()
+_limits_cache = {"key": None, "limits": {}}
+
+
+def _image_limit_for(model):
+    """Image limit for a model name or alias, re-reading CONFIG_FILE when it changes.
+    Returns None on any doubt."""
+    if not isinstance(model, str):
+        return None
+    try:
+        st = os.stat(CONFIG_FILE)
+        key = (str(CONFIG_FILE), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    with _limits_lock:
+        if _limits_cache["key"] != key:
+            try:
+                limits = _parse_image_limits(Path(CONFIG_FILE).read_text())
+            except (OSError, UnicodeDecodeError):
+                limits = {}
+            _limits_cache["key"] = key
+            _limits_cache["limits"] = limits
+        return _limits_cache["limits"].get(model)
+
+
+def _is_image_part(part) -> bool:
+    return isinstance(part, dict) and part.get("type") in IMAGE_PART_TYPES
+
+
+def _count_images(messages) -> int:
+    n = 0
+    for msg in messages or []:
+        content = msg.get("content") if isinstance(msg, dict) else None
+        if isinstance(content, list):
+            n += sum(1 for p in content if _is_image_part(p))
+    return n
+
+
+def _omitted_note(limit: int) -> str:
+    if limit == 0:
+        return ("[image omitted by llmproxy: this model is served text-only and accepts no "
+                "images, so the image was dropped]")
+    return (f"[image omitted by llmproxy: this model accepts at most {limit} image"
+            f"{'' if limit == 1 else 's'} per prompt, so older images were dropped]")
+
+
+def _trim_images(payload: dict, limit: int) -> int:
+    """Replace all but the `limit` most recent image parts with a text note, in place.
+    Returns the number of images dropped."""
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return 0
+    drop = _count_images(messages) - limit
+    if drop <= 0:
+        return 0
+    note = _omitted_note(limit)
+    dropped = 0
+    for msg in messages:   # oldest first: the first `drop` images seen are the ones to go
+        content = msg.get("content") if isinstance(msg, dict) else None
+        if not isinstance(content, list):
+            continue
+        for i, part in enumerate(content):
+            if dropped >= drop:
+                return dropped
+            if _is_image_part(part):
+                content[i] = {"type": "text", "text": note}
+                dropped += 1
+    return dropped
+
+
+def _maybe_trim_body(path: str, method: str, body):
+    """Return (body, images_dropped). The original bytes come back untouched unless a trim
+    actually happened; any failure means no trim."""
+    if not TRIM_IMAGES or method != "POST" or not body:
+        return body, 0
+    if path.split("?", 1)[0].rstrip("/") != "/v1/chat/completions":
+        return body, 0
+    try:
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            return body, 0
+        had = _count_images(payload.get("messages"))
+        if not had:
+            return body, 0
+        limit = _image_limit_for(payload.get("model"))
+        if limit is None or had <= limit:
+            return body, 0
+        dropped = _trim_images(payload, limit)
+        if not dropped:
+            return body, 0
+        print(f"llmproxy: trimmed images model={payload.get('model')} had={had} "
+              f"kept={had - dropped} limit={limit}", flush=True)
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8"), dropped
+    except Exception as e:   # never fail a request because of this feature
+        _dbg(f"IMAGE_TRIM_SKIPPED err={e!r}")
+        return body, 0
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -253,6 +445,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def _proxy(self):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else None
+        if self.headers.get("Content-Encoding"):
+            images_dropped = 0
+        else:
+            body, images_dropped = _maybe_trim_body(self.path, self.command, body)
         headers = {k: v for k, v in self.headers.items()
                    if k.lower() not in ("host", "content-length", "transfer-encoding")}
         if body:
@@ -265,6 +461,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         except urllib.error.HTTPError as e:
             resp = e
         self.send_response(resp.status)
+        if images_dropped:
+            self.send_header("X-LLMProxy-Images-Dropped", str(images_dropped))
         streaming = False
         for k, v in resp.headers.items():
             if k.lower() == "transfer-encoding":

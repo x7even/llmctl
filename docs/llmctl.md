@@ -308,6 +308,11 @@ from earlier chunks.
 
 Point OpenCode (and similar clients) at `http://localhost:9000/v1`.
 
+The proxy also trims chat requests that carry more images than the target profile accepts
+(`--limit-mm-per-prompt` or `--language-model-only`). It keeps the newest images and replaces
+older ones with a text note, instead of letting vLLM return a 400. This only applies to
+clients on `:9000`, not to `:8080`. Opt out with `LLMPROXY_TRIM_IMAGES=0 llmctl proxy-up`.
+
 See `docs/workarounds.md` for full context and removal instructions.
 
 ---
