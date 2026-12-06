@@ -445,5 +445,8 @@ in 158 s. KV pool 1,125,593 tokens.
 - **Q4, codetests at a high cap on MTP=1:** measured above.
 - **Q6, a `llmband` calibration:** done, with the caveat above.
 - **Q1, the image "Thinking Process" preamble:** still open. Vision is off in the profile.
-- **Q2, the batching gap:** still open, with the same next arms.
+- **Q2, the batching gap:** partly answered in [`qwen4-35b-scaling.md`](qwen4-35b-scaling.md).
+  The AMD QSA indexer scorer takes ~54% of the step-time growth from 1 to 32 streams (1.1 → 30.2
+  ms per step); the likely reason is its grid, which is sized by `max_model_len`, not by depth.
+  One profiled spawn so far; the confirming arms were cut by a host crash.
 - **Q5, the KV margin patch:** still open.
