@@ -16,11 +16,15 @@ For each profile, in order:
 
 Progress: <out>/status.json and <out>/driver.log.  Re-running skips steps whose output exists.
 """
-import argparse, json, re, subprocess, sys, time, urllib.request
+import argparse, json, os, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-BASE = "http://127.0.0.1:8081"
+# A separate, throwaway llama-swap that this driver swaps models on. It used to be :8081, but
+# `llmctl up` now runs the production router on 127.0.0.1:8081 behind the :8080 front proxy, so
+# the old default would swap models out from under the live stack. Start the side router on
+# this port (or set LLMSTACK_COMPARE_BASE).
+BASE = os.environ.get("LLMSTACK_COMPARE_BASE", "http://127.0.0.1:8082").rstrip("/")
 URL = BASE + "/v1/chat/completions"
 VLLM_VER = "v0.26.0"
 

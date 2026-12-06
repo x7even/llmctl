@@ -2,9 +2,12 @@
 """llmctl — LLMStack lifecycle and model manager
 
 Usage:
-  llmctl up                start llama-swap (downloads binary if needed)
-  llmctl down              stop llama-swap
-  llmctl status            show running state and loaded models
+  llmctl up                start llama-swap on 127.0.0.1:8081 and the front proxy
+                           (llmproxy) on 0.0.0.0:8080 in front of it (downloads
+                           llama-swap if needed). LLMSTACK_NO_PROXY=1: llama-swap
+                           directly on 0.0.0.0:8080, no proxy (the old layout)
+  llmctl down              stop the front proxy and llama-swap
+  llmctl status            show running state (router, front proxy) and loaded models
   llmctl list [--all]      list profiles this hardware can run (--all: every profile)
   llmctl hw [--json]       detected GPUs / host RAM and which profiles fit
   llmctl swap [--force] <profile>
@@ -12,11 +15,18 @@ Usage:
                            profiles unless --force)
   llmctl unload            unload all running models (free VRAM without stopping llama-swap)
   llmctl pick [--all]      interactive fzf/menu model picker
-  llmctl logs [profile]    tail logs (llama-swap log, or a model container)
-  llmctl bench [profile]   run concurrent benchmark against a profile
-  llmctl proxy-up          start llmproxy shim on :9000 (OpenCode workaround)
-  llmctl proxy-down        stop llmproxy shim
-  llmctl proxy-status      show llmproxy state
+  llmctl logs [profile|proxy]
+                           tail logs (llama-swap log, a model container, or the
+                           front proxy)
+  llmctl bench [profile]   run concurrent benchmark against a profile (talks to
+                           llama-swap directly, not through the front proxy)
+  llmctl proxy-up          start the legacy llmproxy shim on :9000 (not needed when
+                           the front proxy is up; kept for clients pointed at :9000)
+  llmctl proxy-down        stop the :9000 shim
+  llmctl proxy-status      show the :9000 shim state
+
+Ports: LLMSTACK_PORT (public, default 8080), LLMSTACK_ROUTER_PORT (llama-swap behind
+the proxy, default 8081). llmctl itself talks to llama-swap directly.
 
 Hardware checks read metadata.requires from config/models.yaml via scripts/llmhw.py and
 fail open (never block) when detection is unavailable. Simulate a smaller rig with
@@ -67,12 +77,45 @@ def _load_llmhw():
 llmhw, LLMHW_ERROR = _load_llmhw()
 BENCH_SCRIPT = STACK_DIR / "bench" / "concurrent_bench.py"
 
-LLAMA_SWAP_PORT = 8080
-LLAMA_SWAP_URL = f"http://127.0.0.1:{LLAMA_SWAP_PORT}"
+def _env_port(name, default):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        n = int(raw)
+        if 0 < n < 65536:
+            return n
+    except ValueError:
+        pass
+    print(f"llmctl: warning: {name}={raw!r} is not a port number; using {default}",
+          file=sys.stderr)
+    return default
+
+
+# Port layout. Clients always use PUBLIC_PORT. By default `llmctl up` puts the front proxy
+# (bin/llmproxy) there, listening on every address, and runs llama-swap behind it on
+# ROUTER_PORT on loopback only, so every client gets the proxy's image trim and tool-call fixes
+# without changing its URL. LLMSTACK_NO_PROXY=1 restores the old layout: llama-swap itself on
+# 0.0.0.0:PUBLIC_PORT and no front proxy.
+#
+# llmctl's own router traffic (health waits, swap, unload, status, list, bench) goes to the
+# router directly via _router_url(): it needs none of the proxy's fixes, swap waits up to
+# 2100 s, and it keeps working (and keeps bench numbers comparable with the stored baselines,
+# all measured against llama-swap directly) whether or not the proxy is up.
+PUBLIC_PORT = _env_port("LLMSTACK_PORT", 8080)
+ROUTER_PORT = _env_port("LLMSTACK_ROUTER_PORT", 8081)
+PUBLIC_URL = f"http://127.0.0.1:{PUBLIC_PORT}"
 
 STATE_DIR = Path.home() / ".local" / "share" / "llmstack"
 PID_FILE = STATE_DIR / "llama-swap.pid"
 LOG_FILE = STATE_DIR / "llama-swap.log"
+# Where `llmctl up` put the router ({"mode", "router_port", "public_port"}). Absent means a
+# stack started before the front proxy existed (or none): llama-swap directly on PUBLIC_PORT.
+ROUTER_STATE_FILE = STATE_DIR / "router.json"
+# The front proxy on PUBLIC_PORT. Separate files from the legacy :9000 shim below, which
+# can run at the same time.
+FRONT_PID_FILE = STATE_DIR / "llmproxy-front.pid"
+FRONT_LOG_FILE = STATE_DIR / "llmproxy-front.log"
 PROXY_PID_FILE = STATE_DIR / "llmproxy.pid"
 PROXY_LOG_FILE = STATE_DIR / "llmproxy.log"
 PROXY_PORT = 9000
@@ -89,8 +132,62 @@ LLAMA_SWAP_DOWNLOAD = (
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
-def _http(method, path, body=None, timeout=10):
-    url = f"{LLAMA_SWAP_URL}{path}"
+def _no_proxy():
+    """LLMSTACK_NO_PROXY=1: run llama-swap directly on PUBLIC_PORT, no front proxy."""
+    return os.environ.get("LLMSTACK_NO_PROXY", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def launch_plan(no_proxy=None, router_port=None, public_port=None):
+    """What `llmctl up` launches, as data (nothing is started here).
+
+    Returns {mode, router_port, public_port, router_argv, router_url, proxy_argv,
+    public_url}. mode is "proxy" (default: llmproxy on 0.0.0.0:public, llama-swap on
+    127.0.0.1:router) or "direct" (LLMSTACK_NO_PROXY=1: llama-swap on 0.0.0.0:public,
+    proxy_argv None)."""
+    no_proxy = _no_proxy() if no_proxy is None else no_proxy
+    public_port = PUBLIC_PORT if public_port is None else public_port
+    router_port = ROUTER_PORT if router_port is None else router_port
+    if not no_proxy and router_port == public_port:
+        raise ValueError(f"router port {router_port} must differ from the public port")
+    if no_proxy:
+        listen, router_port, proxy_argv = f"0.0.0.0:{public_port}", public_port, None
+    else:
+        listen = f"127.0.0.1:{router_port}"
+        proxy_argv = [sys.executable, str(PROXY_BIN), "--host", "0.0.0.0",
+                      "--upstream", f"http://127.0.0.1:{router_port}", str(public_port)]
+    return {
+        "mode": "direct" if no_proxy else "proxy",
+        "router_port": router_port,
+        "public_port": public_port,
+        "router_argv": [str(LLAMA_SWAP_BIN), "--config", str(CONFIG_FILE), "--listen", listen],
+        "router_url": f"http://127.0.0.1:{router_port}",
+        "proxy_argv": proxy_argv,
+        "public_url": f"http://127.0.0.1:{public_port}",
+    }
+
+
+def _router_state():
+    """The layout `llmctl up` recorded, or None (no file: a pre-front-proxy stack)."""
+    try:
+        st = json.loads(ROUTER_STATE_FILE.read_text())
+        if st.get("mode") in ("proxy", "direct") and int(st["router_port"]) > 0:
+            return st
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def _router_url():
+    """llama-swap's own address, read at call time. With no recorded layout this is the
+    legacy one, llama-swap on PUBLIC_PORT, so a stack started by an older llmctl keeps
+    working with this one."""
+    st = _router_state()
+    port = int(st["router_port"]) if st else PUBLIC_PORT
+    return f"http://127.0.0.1:{port}"
+
+
+def _http(method, path, body=None, timeout=10, base=None):
+    url = f"{base or _router_url()}{path}"
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"} if data else {}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -101,15 +198,80 @@ def _http(method, path, body=None, timeout=10):
         return None
 
 
-def _is_running():
-    if not PID_FILE.exists():
+def _probe(url, timeout=2):
+    """HTTP status of a GET, any status at all (a 502 from the proxy still proves the proxy
+    is listening), or None if nothing answered."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return None
+
+
+def _port_in_use(port):
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _read_pid(pid_file):
+    try:
+        return int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _pid_alive(pid_file, token):
+    """True if pid_file names a live process whose command line contains `token`. The
+    cmdline check stops a stale pid file, whose pid the kernel has since handed to an
+    unrelated process, from passing for ours (and from being sent SIGTERM by down)."""
+    pid = _read_pid(pid_file)
+    if pid is None:
         return False
     try:
-        pid = int(PID_FILE.read_text().strip())
         os.kill(pid, 0)
-        return True
-    except (ValueError, ProcessLookupError, PermissionError):
+    except (ProcessLookupError, PermissionError):
         return False
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")
+    except OSError:
+        return True   # no /proc: trust kill(0), as before
+    return token.encode() in cmdline
+
+
+def _stop_pid(pid_file, name, token, polls=40, interval=0.5):
+    """SIGTERM the process in pid_file if it is ours and alive, wait for it, remove the
+    file. Returns True if a live process was signalled."""
+    signalled = False
+    if _pid_alive(pid_file, token):
+        pid = _read_pid(pid_file)
+        try:
+            os.kill(pid, signal.SIGTERM)
+            print(f"Sent SIGTERM to {name} (pid {pid})")
+            signalled = True
+        except ProcessLookupError:
+            pass
+        for _ in range(polls):
+            time.sleep(interval)
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+    pid_file.unlink(missing_ok=True)
+    return signalled
+
+
+def _is_running():
+    return _pid_alive(PID_FILE, "llama-swap")
+
+
+def _front_running():
+    return _pid_alive(FRONT_PID_FILE, "llmproxy")
 
 
 def _list_profiles():
@@ -428,56 +590,155 @@ def cmd_hw(args):
     sys.exit(0 if n is not None else 1)
 
 
-def cmd_up(_args):
-    if _is_running():
-        pid = PID_FILE.read_text().strip()
-        print(f"llama-swap already running (pid {pid})")
+FRONT_PROXY_WAIT_S = 10
+
+
+def _start_front_proxy(plan):
+    """Launch the front proxy for `plan` and wait until it answers on the public port.
+    Returns (ok, message). On failure the process is stopped and its pid file removed."""
+    if not PROXY_BIN.exists():
+        return False, f"{PROXY_BIN} not found"
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(FRONT_LOG_FILE, "a") as log:
+        proc = subprocess.Popen(plan["proxy_argv"], stdout=log, stderr=log,
+                                start_new_session=True)
+    FRONT_PID_FILE.write_text(str(proc.pid))
+    deadline = time.time() + FRONT_PROXY_WAIT_S
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            FRONT_PID_FILE.unlink(missing_ok=True)
+            return False, f"llmproxy exited with status {proc.returncode}"
+        # Any HTTP status counts: a 502 still proves the proxy is listening. The public
+        # port was checked free before launch, so nothing else should answer here.
+        if _probe(plan["public_url"] + "/v1/models") is not None and proc.poll() is None:
+            return True, f"pid {proc.pid}"
+        time.sleep(0.25)
+    _stop_pid(FRONT_PID_FILE, "llmproxy (front proxy)", "llmproxy", polls=20, interval=0.25)
+    return False, f"llmproxy did not answer on :{plan['public_port']} within {FRONT_PROXY_WAIT_S} s"
+
+
+def _front_failure(msg, router_left_running):
+    print(f"ERROR: front proxy failed to start: {msg}", file=sys.stderr)
+    print(f"  Proxy log: {FRONT_LOG_FILE}", file=sys.stderr)
+    if router_left_running:
+        print("  llama-swap was already running and has been left up (it may be serving),\n"
+              f"  but clients on :{PUBLIC_PORT} cannot reach it until the proxy is up.\n"
+              "  Fix the cause and re-run 'llmctl up', or 'llmctl down'.", file=sys.stderr)
+    else:
+        print("  llama-swap was stopped again, so nothing is left half-started.",
+              file=sys.stderr)
+    print("  To run without the proxy (the old layout, llama-swap directly on "
+          f":{PUBLIC_PORT}): LLMSTACK_NO_PROXY=1 llmctl up", file=sys.stderr)
+
+
+def _up_when_running(plan):
+    """`llmctl up` with llama-swap already up: stay idempotent, repair a missing front
+    proxy, never restart the router (it may be serving)."""
+    pid = _read_pid(PID_FILE)
+    st = _router_state()
+    if st is None or st.get("mode") != "proxy":
+        print(f"llama-swap already running (pid {pid}) directly on :{PUBLIC_PORT}, "
+              "no front proxy")
+        if plan["mode"] == "proxy":
+            print("  To put llmproxy in front of it: llmctl down && llmctl up")
         return
+    rport, pport = int(st["router_port"]), int(st.get("public_port", PUBLIC_PORT))
+    if plan["mode"] == "direct":
+        print("  (LLMSTACK_NO_PROXY applies at the next start: "
+              "llmctl down && LLMSTACK_NO_PROXY=1 llmctl up)")
+    if _front_running():
+        print(f"llama-swap already running (pid {pid}) on 127.0.0.1:{rport}; "
+              f"front proxy (pid {_read_pid(FRONT_PID_FILE)}) on :{pport}")
+        return
+    print(f"llama-swap is running (pid {pid}) but the front proxy is not — starting it")
+    FRONT_PID_FILE.unlink(missing_ok=True)
+    if _port_in_use(pport):
+        _front_failure(f"port {pport} is already in use by another process", True)
+        sys.exit(1)
+    ok, msg = _start_front_proxy(launch_plan(no_proxy=False, router_port=rport,
+                                             public_port=pport))
+    if not ok:
+        _front_failure(msg, True)
+        sys.exit(1)
+    print(f"Front proxy up ({msg}) on :{pport} → 127.0.0.1:{rport}")
+
+
+def cmd_up(_args):
+    try:
+        plan = launch_plan()
+    except ValueError as e:
+        print(f"llmctl: {e} (LLMSTACK_PORT / LLMSTACK_ROUTER_PORT)", file=sys.stderr)
+        sys.exit(1)
+    if _is_running():
+        _up_when_running(plan)
+        return
+    # llama-swap is down. A front proxy left over from an earlier run would hold the public
+    # port while forwarding to nothing; it is ours, so stop it before starting afresh.
+    if _front_running():
+        print("Stopping a leftover front proxy (llama-swap is not running)")
+    _stop_pid(FRONT_PID_FILE, "llmproxy (front proxy)", "llmproxy", polls=20, interval=0.25)
+    ROUTER_STATE_FILE.unlink(missing_ok=True)
+    needed = [plan["router_port"]] + ([plan["public_port"]] if plan["proxy_argv"] else [])
+    busy = [p for p in dict.fromkeys(needed) if _port_in_use(p)]
+    if busy:
+        print(f"ERROR: port(s) {', '.join(map(str, busy))} already in use; not starting. "
+              "Another router or proxy (or a side instance) may be listening there.",
+              file=sys.stderr)
+        sys.exit(1)
     if not _ensure_binary():
         sys.exit(1)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with open(LOG_FILE, "a") as log:
         proc = subprocess.Popen(
-            [
-                str(LLAMA_SWAP_BIN),
-                "--config", str(CONFIG_FILE),
-                "--listen", f"0.0.0.0:{LLAMA_SWAP_PORT}",
-            ],
+            plan["router_argv"],
             stdout=log,
             stderr=log,
             start_new_session=True,
             env={**os.environ, "LLMSTACK_DIR": str(STACK_DIR)},
         )
     PID_FILE.write_text(str(proc.pid))
-    print(f"llama-swap starting (pid {proc.pid}) on :{LLAMA_SWAP_PORT} ...")
+    ROUTER_STATE_FILE.write_text(json.dumps({
+        "mode": plan["mode"], "router_port": plan["router_port"],
+        "public_port": plan["public_port"]}))
+    listen = plan["router_argv"][-1]
+    print(f"llama-swap starting (pid {proc.pid}) on {listen} ...")
+    healthy = False
     for _ in range(20):
         time.sleep(0.5)
-        if _http("GET", "/v1/models"):
-            print(f"Ready.  Point clients at: {LLAMA_SWAP_URL}/v1")
-            print(f"Log:  {LOG_FILE}")
-            return
-    print("Started but not yet responding. Check: llmctl status")
+        if _http("GET", "/v1/models", base=plan["router_url"]):
+            healthy = True
+            break
+    if plan["proxy_argv"]:
+        ok, msg = _start_front_proxy(plan)
+        if not ok:
+            _stop_pid(PID_FILE, "llama-swap", "llama-swap")
+            ROUTER_STATE_FILE.unlink(missing_ok=True)
+            _front_failure(msg, False)
+            sys.exit(1)
+        print(f"Front proxy up ({msg}) on 0.0.0.0:{plan['public_port']} → {listen}")
+    if healthy:
+        print(f"Ready.  Point clients at: {plan['public_url']}/v1")
+    else:
+        print("Started but llama-swap is not yet responding. Check: llmctl status")
     print(f"Log:  {LOG_FILE}")
+    if plan["proxy_argv"]:
+        print(f"Proxy log:  {FRONT_LOG_FILE}")
 
 
 def cmd_down(_args):
-    if not _is_running():
+    # Front proxy first, so clients see a refused connection rather than a run of 502s.
+    stopped = _stop_pid(FRONT_PID_FILE, "llmproxy (front proxy)", "llmproxy",
+                        polls=20, interval=0.25)
+    if _is_running():
+        # Wait for the process to exit and free the port before returning
+        _stop_pid(PID_FILE, "llama-swap", "llama-swap")
+        stopped = True
+    else:
+        PID_FILE.unlink(missing_ok=True)
+    ROUTER_STATE_FILE.unlink(missing_ok=True)
+    if not stopped:
         print("llama-swap is not running")
         return
-    pid = int(PID_FILE.read_text().strip())
-    try:
-        os.kill(pid, signal.SIGTERM)
-        print(f"Sent SIGTERM to llama-swap (pid {pid})")
-    except ProcessLookupError:
-        pass
-    # Wait for the process to exit and free the port before returning
-    for _ in range(40):
-        time.sleep(0.5)
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-    PID_FILE.unlink(missing_ok=True)
     # Extra pause to ensure the OS releases the socket
     time.sleep(1)
 
@@ -486,7 +747,22 @@ def cmd_status(_args):
     running = _is_running()
     pid_str = PID_FILE.read_text().strip() if PID_FILE.exists() else "—"
     state = "RUNNING" if running else "STOPPED"
-    print(f"llama-swap: {state}  pid={pid_str}  port={LLAMA_SWAP_PORT}")
+    st = _router_state() if running else None
+    if st and st.get("mode") == "proxy":
+        rport, pport = int(st["router_port"]), int(st.get("public_port", PUBLIC_PORT))
+        print(f"llama-swap: {state}  pid={pid_str}  port={rport} (127.0.0.1, internal)")
+        front = _front_running()
+        fpid = _read_pid(FRONT_PID_FILE) if front else "—"
+        print(f"front proxy: {'RUNNING' if front else 'STOPPED'}  pid={fpid}  "
+              f"port={pport} → :{rport}")
+        if not front:
+            print(f"  WARNING: clients on :{pport} cannot reach llama-swap. Run: llmctl up")
+    else:
+        print(f"llama-swap: {state}  pid={pid_str}  port={PUBLIC_PORT}"
+              + ("  (no front proxy)" if running else ""))
+        if not running and _front_running():
+            print(f"front proxy: RUNNING  pid={_read_pid(FRONT_PID_FILE)}  (orphaned; "
+                  "llmctl down stops it)")
     if not running:
         return
     active = _active_models()
@@ -534,7 +810,7 @@ def cmd_unload(_args):
         print("llama-swap is not running")
         return
     try:
-        req = urllib.request.Request(f"{LLAMA_SWAP_URL}/unload")
+        req = urllib.request.Request(f"{_router_url()}/unload")
         with urllib.request.urlopen(req, timeout=30) as r:
             r.read()
         print("All models unloaded")
@@ -657,6 +933,12 @@ def cmd_pick(args):
 
 def cmd_logs(args):
     target = args[0] if args else None
+    if target == "proxy":
+        if FRONT_LOG_FILE.exists():
+            subprocess.run(["tail", "-f", str(FRONT_LOG_FILE)])
+        else:
+            print(f"No front proxy log at {FRONT_LOG_FILE}")
+        return
     if target:
         # Search for a running container matching the profile
         for prefix in ("llmstack-vllm-", "llmstack-llama-"):
@@ -699,23 +981,28 @@ def cmd_bench(args):
         if not allowed:
             print("\n".join(_refusal_lines(profile, entry, hw)), file=sys.stderr)
             sys.exit(2)
-    cmd_args = [sys.executable, str(BENCH_SCRIPT)]
+    # The router directly, not the front proxy: the stored baselines were all measured
+    # against llama-swap, and the Python proxy's cost at high concurrency is unmeasured.
+    cmd_args = [sys.executable, str(BENCH_SCRIPT), "--url",
+                f"{_router_url()}/v1/chat/completions"]
     if profile:
-        cmd_args += ["--model", profile, "--url", f"{LLAMA_SWAP_URL}/v1/chat/completions"]
+        cmd_args += ["--model", profile]
     subprocess.run(cmd_args)
 
 
 # ── Proxy (llmproxy shim) ─────────────────────────────────────────────────────
 
+# The legacy shim on :9000, kept for clients configured with it. Since `llmctl up` puts the
+# same proxy in front of :8080 it is no longer needed. It forwards to wherever llama-swap
+# itself listens (_router_url() at proxy-up time), so it never chains through the front proxy.
+
 def _proxy_is_running():
-    if not PROXY_PID_FILE.exists():
-        return False
-    try:
-        pid = int(PROXY_PID_FILE.read_text().strip())
-        os.kill(pid, 0)
-        return True
-    except (ValueError, ProcessLookupError, PermissionError):
-        return False
+    return _pid_alive(PROXY_PID_FILE, "llmproxy")
+
+
+def proxy_shim_argv(upstream=None):
+    return [sys.executable, str(PROXY_BIN), "--upstream", upstream or _router_url(),
+            str(PROXY_PORT)]
 
 
 def cmd_proxy_up(_args):
@@ -726,43 +1013,37 @@ def cmd_proxy_up(_args):
         print(f"ERROR: {PROXY_BIN} not found")
         sys.exit(1)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    upstream = _router_url()
     with open(PROXY_LOG_FILE, "a") as log:
         proc = subprocess.Popen(
-            [sys.executable, str(PROXY_BIN), str(PROXY_PORT)],
+            proxy_shim_argv(upstream),
             stdout=log, stderr=log, start_new_session=True,
         )
     PROXY_PID_FILE.write_text(str(proc.pid))
     time.sleep(0.5)
     if _proxy_is_running():
-        print(f"llmproxy started (pid {proc.pid}) on :{PROXY_PORT} → :8080")
+        print(f"llmproxy started (pid {proc.pid}) on :{PROXY_PORT} → {upstream}")
         print(f"Point OpenCode at: http://127.0.0.1:{PROXY_PORT}/v1")
+        if _router_state() and _router_state().get("mode") == "proxy":
+            print(f"(Not needed any more: :{PUBLIC_PORT} already runs this proxy.)")
     else:
         print("llmproxy failed to start — check:", PROXY_LOG_FILE)
 
 
 def cmd_proxy_down(_args):
     if not _proxy_is_running():
+        PROXY_PID_FILE.unlink(missing_ok=True)
         print("llmproxy is not running")
         return
-    pid = int(PROXY_PID_FILE.read_text().strip())
-    try:
-        os.kill(pid, signal.SIGTERM)
-        print(f"Sent SIGTERM to llmproxy (pid {pid})")
-    except ProcessLookupError:
-        pass
-    for _ in range(20):
-        time.sleep(0.25)
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-    PROXY_PID_FILE.unlink(missing_ok=True)
+    _stop_pid(PROXY_PID_FILE, "llmproxy", "llmproxy", polls=20, interval=0.25)
 
 
 def cmd_proxy_status(_args):
     state = "RUNNING" if _proxy_is_running() else "STOPPED"
     pid_str = PROXY_PID_FILE.read_text().strip() if PROXY_PID_FILE.exists() else "—"
-    print(f"llmproxy: {state}  pid={pid_str}  port={PROXY_PORT} → :8080")
+    # The upstream shown is where a proxy-up now would point; a shim started by an older
+    # llmctl forwards to :8080.
+    print(f"llmproxy: {state}  pid={pid_str}  port={PROXY_PORT} → {_router_url()}")
 
 
 # ── Dispatch ───────────────────────────────────────────────────────────────────
