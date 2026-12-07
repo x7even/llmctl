@@ -128,7 +128,8 @@ recent ones and replaces each older one with a text part:
 With a limit of 0 every image is replaced, with wording that says the model is text-only.
 
 **The drop boundary moves in batches.** With `n` images, limit `L` and step `S`, the proxy
-drops the `ceil((n - L) / S) * S` oldest images (always keeping at least one), so between
+drops the `ceil((n - L) / S) * S` oldest images (always keeping at least one while `L >= 1`;
+`L = 0` still drops them all), so between
 `L - S + 1` and `L` images survive. **A trimmed request can carry fewer than `L` images.**
 The reason is vLLM's prefix cache. Keeping exactly `L` would turn one more old image into a
 note on every turn that adds an image. That changes the prompt early in the history each
