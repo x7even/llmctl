@@ -382,6 +382,12 @@ older ones with a text note, instead of letting vLLM return a 400. In the defaul
 this applies on `:8080` too. Opt out with `LLMPROXY_TRIM_IMAGES=0` in the environment of
 `llmctl up` (front proxy) or `llmctl proxy-up` (shim).
 
+Images are dropped in batches of `S` (default `max(1, L // 2)` for a limit `L`; override with
+`LLMPROXY_IMAGE_TRIM_STEP`, and `1` restores keep-exactly-`L`), so a trimmed request keeps
+between `L - S + 1` and `L` images. Batching keeps the early prompt unchanged for `S - 1` of
+every `S` turns that add an image, so vLLM's prefix cache still hits on deep conversations
+instead of re-prefilling for minutes.
+
 See `docs/workarounds.md` for full context and removal instructions.
 
 ---

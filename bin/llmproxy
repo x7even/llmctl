@@ -25,9 +25,19 @@
 # that, and in a long chat images pile up in history until it trips. For POST
 # /v1/chat/completions the proxy reads the limit for the request's model from
 # config/models.yaml (profile names and aliases, re-read when the file's mtime changes), keeps
-# the N most recent images and replaces each older one with a text note. Anything it cannot
+# the most recent images and replaces each older one with a text note. Anything it cannot
 # determine (GGUF profiles, unknown model, no flag, unparseable body) passes through untouched.
 # Opt out with LLMPROXY_TRIM_IMAGES=0.
+#
+# The drop boundary moves in batches, not one image at a time: with n images, limit L and step
+# S, it drops ceil((n - L) / S) * S of the oldest (at least one image is always kept while
+# L >= 1), so between L - S + 1 and L survive. Dropping exactly n - L would turn one more old
+# image into a note on every turn that adds an image, changing the prompt early in the history
+# each time; vLLM's prefix cache then misses from that point and a deep conversation re-prefills
+# for minutes. Batched, the early prompt changes once every S new images. S defaults to
+# max(1, L // 2); override with LLMPROXY_IMAGE_TRIM_STEP (a positive int, clamped to L - 1 when
+# L > 1). S = 1 is the old keep-exactly-L behaviour. Stateless: the same request always trims
+# the same way. The note text depends only on L, so it never breaks the cache itself.
 #
 # Front door: `llmctl up` runs this proxy on :8080 (the port clients already use) with
 # llama-swap behind it on a loopback port, so every client gets the fixes above without
@@ -92,6 +102,18 @@ CONFIG_FILE = STACK_DIR / "config" / "models.yaml"
 TRIM_IMAGES = os.environ.get("LLMPROXY_TRIM_IMAGES", "1").strip().lower() not in (
     "0", "false", "no", "off")
 IMAGE_PART_TYPES = ("image_url", "input_image", "image")
+
+
+def _parse_trim_step(raw):
+    """LLMPROXY_IMAGE_TRIM_STEP as a positive int, or None (use the per-limit default)."""
+    try:
+        v = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return v if v >= 1 else None
+
+
+IMAGE_TRIM_STEP = _parse_trim_step(os.environ.get("LLMPROXY_IMAGE_TRIM_STEP"))
 
 
 def _dbg(msg: str) -> None:
@@ -438,13 +460,39 @@ def _omitted_note(limit: int) -> str:
             f"{'' if limit == 1 else 's'} per prompt, so older images were dropped]")
 
 
-def _trim_images(payload: dict, limit: int) -> int:
-    """Replace all but the `limit` most recent image parts with a text note, in place.
-    Returns the number of images dropped."""
+def _trim_step(limit: int, step=None) -> int:
+    """Batch size S for a limit: `step` (or LLMPROXY_IMAGE_TRIM_STEP) when it is a positive
+    int, else max(1, limit // 2); clamped to limit - 1 when limit > 1."""
+    if step is None:
+        step = IMAGE_TRIM_STEP
+    if not isinstance(step, int) or isinstance(step, bool) or step < 1:
+        step = max(1, limit // 2)
+    if limit > 1:
+        step = min(step, limit - 1)
+    return step
+
+
+def _images_to_drop(n: int, limit: int, step=None) -> int:
+    """How many of the oldest images to drop from a request carrying `n`. 0 when n <= limit;
+    all of them when limit is 0 (text-only); else ceil((n - limit) / S) * S, capped so at
+    least one image is kept. The result only changes once every S images, which keeps the
+    early prompt (and so vLLM's prefix cache) stable while a conversation grows."""
+    if n <= limit:
+        return 0
+    if limit <= 0:
+        return n
+    s = _trim_step(limit, step)
+    drop = -(-(n - limit) // s) * s
+    return min(drop, n - 1)
+
+
+def _trim_images(payload: dict, limit: int, step=None) -> int:
+    """Replace the oldest image parts with a text note, in place, so at most `limit` remain
+    (batched by _images_to_drop, so possibly fewer). Returns the number of images dropped."""
     messages = payload.get("messages")
     if not isinstance(messages, list):
         return 0
-    drop = _count_images(messages) - limit
+    drop = _images_to_drop(_count_images(messages), limit, step)
     if drop <= 0:
         return 0
     note = _omitted_note(limit)
@@ -483,7 +531,7 @@ def _maybe_trim_body(path: str, method: str, body):
         if not dropped:
             return body, 0
         print(f"llmproxy: trimmed images model={payload.get('model')} had={had} "
-              f"kept={had - dropped} limit={limit}", flush=True)
+              f"kept={had - dropped} limit={limit} step={_trim_step(limit)}", flush=True)
         return json.dumps(payload, ensure_ascii=False).encode("utf-8"), dropped
     except Exception as e:   # never fail a request because of this feature
         try:

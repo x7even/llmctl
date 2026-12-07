@@ -118,17 +118,36 @@ limit trips, even though only the latest one or two matter.
 For `POST /v1/chat/completions`, `bin/llmproxy` counts image content parts
 (`image_url`, `input_image`, `image`) across all messages. It then looks up the request's
 `model` in `config/models.yaml`, by profile name or alias, and reads the limit from that
-profile's `cmd`. If the request has more images than that, the proxy keeps the N most
-recent and replaces each older one with a text part:
+profile's `cmd`. If the request has more images than that, the proxy keeps the most
+recent ones and replaces each older one with a text part:
 
 ```
 [image omitted by llmproxy: this model accepts at most 4 images per prompt, so older images were dropped]
 ```
 
 With a limit of 0 every image is replaced, with wording that says the model is text-only.
+
+**The drop boundary moves in batches.** With `n` images, limit `L` and step `S`, the proxy
+drops the `ceil((n - L) / S) * S` oldest images (always keeping at least one), so between
+`L - S + 1` and `L` images survive. **A trimmed request can carry fewer than `L` images.**
+The reason is vLLM's prefix cache. Keeping exactly `L` would turn one more old image into a
+note on every turn that adds an image. That changes the prompt early in the history each
+time, the prefix cache misses from that point on, and a deep conversation re-prefills
+everything after it: on a ~500K-token chat that is 6-7 minutes of silence, long enough for
+the client to time out. Batched, the dropped set changes once every `S` new images, so
+`S - 1` of every `S` such turns reuse the cached prefix. The rule is stateless (the same
+request always trims the same way) and the note text depends only on `L`, so the note never
+breaks the cache by itself.
+
+- `S` defaults to `max(1, L // 2)`: 2 for `qwen3.8-flash-next-vllm` (`L = 4`), so a request
+  keeps 3 or 4 images.
+- Override with `LLMPROXY_IMAGE_TRIM_STEP=<positive int>` in the proxy's environment. Values
+  above `L - 1` are clamped to `L - 1` when `L > 1`; an invalid value or one below 1 falls
+  back to the default. `LLMPROXY_IMAGE_TRIM_STEP=1` restores the old keep-exactly-`L`
+  behaviour. With `L = 1` every step keeps exactly one image.
 Message order and every other part are left alone. The proxy logs one line per trimmed
 request to its log (`llmproxy-front.log` for the front proxy, `llmproxy.log` for the
-`:9000` shim), with the model, `had`, `kept` and `limit`, and adds the response
+`:9000` shim), with the model, `had`, `kept`, `limit` and `step`, and adds the response
 header `X-LLMProxy-Images-Dropped: <n>`.
 
 It only acts when it knows the limit. Requests pass through byte-for-byte unchanged in
