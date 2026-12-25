@@ -1008,7 +1008,7 @@ models:
         gpus: [4]
         vram_total_gib: 115
         estimate: true
-        note: "only TP4 was run; VRAM is gpu-memory-utilization 0.90 x 4 cards; host RAM need not measured"
+        note: "only TP4 was run, at 27.2 GB used per card (about 109 GB total); 115 is the 0.90 x 4 cards budget; host RAM need not measured"
     checkEndpoint: /health
     concurrencyLimit: 32
     aliases:

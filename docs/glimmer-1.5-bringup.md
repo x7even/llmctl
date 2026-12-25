@@ -2,8 +2,8 @@
 
 **Result:** the model serves at TP4 on 4x R9700 with its DFlash drafter, on
 `docker.io/vllm/vllm-openai-rocm:v0.36.0` plus a three-file backport of upstream vllm#75696. Basic
-smoke checks passed. Throughput was measured with an ad-hoc script, one run per cell. Output quality
-was not tested.
+smoke checks passed, and it retrieved a needle from prompts of up to 704,652 tokens. Throughput was
+measured with an ad-hoc script, one run per cell. Output quality was not tested.
 
 It ships as `glimmer-1.5-30b` (aliases `glimmer`, `muse-glimmer`). **The profile itself has not been
 started through llama-swap.** The measurements come from direct container launches with the same
@@ -84,7 +84,23 @@ lengths and script are different. A dash means not measured.
   the context to just under 1M to fit. One full-length request fills the whole pool.
 - For the full 1,048,576 context or the larger pool, remove `--speculative-config`. Single-stream
   speed then falls to ~35-38 tok/s.
-- There were no GPU kernel errors across the three loads.
+- VRAM with the model loaded was about 27.2 GB per card, about 109 GB in total.
+- Hotspot temperatures were 52-61 °C during the tests.
+- There were no amdgpu kernel errors across the three loads.
+
+## Long-context retrieval
+
+A needle test with the shipped drafter schedule, `reasoning_effort: low`, one run per depth, against
+the direct container launch:
+
+| Prompt tokens | Result | Time | Prompt tok/s |
+|---|---|---|---|
+| 28,402 | pass | 7.5 s | - |
+| 175,649 | pass | 51.7 s | about 3,400 |
+| 704,652 | pass | 344.5 s | about 2,045 |
+
+Nothing deeper was tried, so the last ~290K tokens of the 992,000 window are unchecked. One run per
+depth shows that retrieval can work there, not how reliably.
 
 ## Smoke checks
 
@@ -105,8 +121,9 @@ because that is what was measured. The startup logs show that the v0.36.0 defaul
 | No drafter | 11, up to 64 | 1, 2, 4, 8, 16, 24, 32 | 8 s | 0.39-0.59 GiB |
 | Drafter, fixed 15 | 51, up to 512 | every size from 1 to 32 | 30 s | 4.12-4.96 GiB |
 
-No log was kept for the shipped schedule, so its capture figures are unknown. A shorter explicit
-list might return some graph memory to the KV pool. That has not been tried.
+Capture time and graph memory were not read for the shipped schedule. Its container log is saved
+outside the repo. A shorter explicit list might return some graph memory to the KV pool. That has
+not been tried.
 
 ## Client notes
 
@@ -121,7 +138,7 @@ list might return some graph memory to the KV pool. That has not been tried.
 
 - The profile through llama-swap, `scripts/llm-prestart` and the router
 - Code-task quality, and the repo's benchmark suite
-- Long-context retrieval (`bench/needle_check.py`)
+- Retrieval beyond 704,652 prompt tokens, or more than one run per depth
 - Vision throughput, and video
 - Behaviour over many hours
 - `--max-num-seqs` above 32

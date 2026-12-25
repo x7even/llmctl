@@ -703,7 +703,7 @@ If you tune one, tune it under real inference load. The dense-FP8 tile sweep in 
 
 **Aliases:** `glimmer`, `muse-glimmer`
 
-**Status:** new on 2026-12-25 and smoke-checked only. The figures below come from direct container
+**Status:** new on 2026-12-25, with smoke checks and three retrieval runs behind it. The figures below come from direct container
 launches with the same vLLM flags; the profile has not been started through llama-swap.
 
 `meta-models/Muse-Glimmer-1.5-30B` in BF16 (56 GiB) with the
@@ -725,13 +725,16 @@ the `medium-256` tables in this file.**
 - **Context:** auto-fits to 992,000 tokens, and one request that long fills the 992,119-token KV
   pool. Without the drafter it is the full 1,048,576 with a 1,738,894-token pool, at ~35-38 tok/s on
   a single stream.
+- **Retrieval:** a needle test passed at 28,402, 175,649 and 704,652 prompt tokens (7.5, 51.7 and
+  344.5 s), one run each at low effort. Nothing deeper was tried.
+- **VRAM:** about 27.2 GB per card with the model loaded. Hotspots read 52-61 °C during the tests.
 - **Startup:** healthy in ~135 s.
 - **Thinking:** the model default is `xhigh`; levels are `low`, `medium`, `high` and `xhigh`.
 - **Sampling:** the model recommends temperature 1.0, top_p 0.95, top_k 64.
 - **Images:** 8 per prompt, video off. One solid-colour test image was identified correctly. Vision
   throughput was not measured.
-- **Not tested:** code quality, the repo benchmark suite, long-context retrieval, many-hour runs.
-  The full list is in `docs/glimmer-1.5-bringup.md`.
+- **Not tested:** code quality, the repo benchmark suite, retrieval beyond 704,652 tokens, many-hour
+  runs. The full list is in `docs/glimmer-1.5-bringup.md`.
 
 ---
 
