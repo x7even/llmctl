@@ -55,7 +55,7 @@ curl http://localhost:8080/v1/chat/completions \
 llmpanel
 ```
 
-> **First-boot note:** the first start of a vLLM profile is a cold compile: 171–217 s measured
+> **First-boot note:** the first start of a vLLM profile is a cold compile: 142–217 s measured
 > on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, and warm
 > starts took 70–147 s.
 
@@ -410,7 +410,7 @@ Clients  ──►  llmproxy 0.0.0.0:8080  ──►  llama-swap 127.0.0.1:8081 
 |---------|-----|
 | Container exits immediately with `invalid argument` | Run `scripts/configure` — `models.yaml` still has `__LLMSTACK_DIR__` placeholders. podman rejects them as invalid volume source paths. |
 | `llmctl up` hangs | Check `~/.local/share/llmstack/llama-swap.log` |
-| `llmctl swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (171–217 s measured), so something is wrong; check `llmctl logs <profile>`. |
+| `llmctl swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (142–217 s measured), so something is wrong; check `llmctl logs <profile>`. |
 | Log shows `exit status 125` | The container failed to start before running. Most likely cause: `/dev/kfd` doesn't exist (ROCm not installed). Run `ls /dev/kfd` — if missing, see [Prerequisites](#prerequisites). Also check `podman images` to confirm the image was pulled. |
 | vLLM fails to start | `llmctl logs <profile>`; confirm image exists with `podman images` |
 | GGUF model not found | Verify path in `config/models.yaml` matches `/mnt/models/llm/...` |

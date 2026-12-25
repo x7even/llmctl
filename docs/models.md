@@ -43,7 +43,7 @@ prefix results in `vllm serve serve /models/...` which fails.
 
 ### vLLM cold start time
 
-Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 171–217 s, and warm starts take
+Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 142–217 s, and warm starts take
 70–147 s. The 18–20 min first boots in older notes are from vLLM ≤0.25.
 
 The compilation cache is mounted via `-v .vllm-cache:/root/.cache/vllm` and
@@ -552,7 +552,7 @@ stays. Files: `bench/results/qwen4-35b-canary-20261204/t7-mtp2/`.
 |---|---|
 | VRAM per GPU | 26,899-26,987 MB (spawn A, out of 32 GB) |
 | Model weights per GPU | 10.74 GiB (canary) |
-| KV pool | **1,150,917 tokens**, 1.10x concurrency at the full 1,048,576 window (canary t3 and live spawn A; live spawn B read 1,152,061) |
+| KV pool | Text-only: **1,150,917 tokens**, 1.10x concurrency at the full 1,048,576 window (canary t3 and live spawn A; live spawn B read 1,152,061). With the vision tower loaded: 1,137,196 (one spawn) |
 | Context | 1,048,576 (auto-fit picks the native window) |
 | Pinned host RAM | about 42 GiB (`Shmem` 44,726,336 kB on live spawn A, 44,730,896 kB on spawn B) |
 | Host RAM to plan for | ~96 GB. `llm-prestart` wants 80 GiB free at launch |

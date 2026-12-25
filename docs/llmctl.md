@@ -235,7 +235,7 @@ allowed.
   llama-swap to start the backend container
 - Blocks until the container is healthy and responds (2100 s timeout, a ceiling rather than the
   expected wait)
-- **First boot** on a new machine is a cold compile: 171–217 s measured on v0.34.0. Run
+- **First boot** on a new machine is a cold compile: 142–217 s measured on v0.34.0. Run
   `llmctl logs <profile>` to watch progress and wait for "Application startup complete."
   Later starts use the cached compilation (`.vllm-cache/`) and took 70–147 s.
 - GGUF cold start: ~5 s (35B) or 90–180 s (122B, first disk read)
@@ -468,7 +468,7 @@ it.
 | Symptom | Action |
 |---------|--------|
 | `up` hangs past 10 s | Check `llama-swap.log`; confirm GPUs are free (`rocm-smi`) |
-| `swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (171–217 s measured); run `llmctl logs <profile>` to see what is stuck. |
+| `swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (142–217 s measured); run `llmctl logs <profile>` to see what is stuck. |
 | `swap` exits 2 "does not meet its hardware requirements" | The profile's `metadata.requires` is not met (`llmctl hw` shows why). Unset `LLMSTACK_GPU_COUNT` if you set it for a simulation; use `--force` only to knowingly override |
 | A profile is missing from `list` | Hidden for this hardware; `llmctl list --all` shows it with the reason |
 | `swap` returns no response | `llmctl logs <profile>` to see backend errors |
