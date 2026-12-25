@@ -498,8 +498,8 @@ Qwen4 MoE, the same architecture family as Flash-Next:
 - a 1-layer MTP head;
 - a native window of 1,048,576 tokens.
 
-Thinking is on by default. Vision is present in the checkpoint but switched off in the profile
-(see below).
+Thinking is on by default. The profile takes image input, up to 8 images per prompt (see
+**Vision** below).
 
 **How it is served:**
 
@@ -644,6 +644,10 @@ Two live spawns, both through llama-swap. Spawn A was a cold compile into the re
 | `qwen3.6-35b-code` | 150.2 | 671.4 | 986.9 | 1562.9 | 140.4 | 608.7 | 297.7 |
 | `qwen3.8-flash-next-vllm` | 60.8 | 244.9 | 242.8 | 461.6 | 61.7 | 169.9 | 144.5 |
 
+Every `qwen4-35b-code` figure in this section (throughput, depth, needle, code tasks) was measured
+text-only, with `--language-model-only`, before image input was switched on. Throughput with the
+vision tower loaded was never measured.
+
 Against Flash-Next it is 1.96x serial, 1.54x at conc=8, 1.97x at conc=16, 1.27x at conc=32 and
 1.94x at 130K. The window is 4x longer (1M against 262K), the weights are FP8 against W4A16, and
 the host-RAM footprint is a little smaller. Against `qwen3.6-35b-code` it gets the 1M window and
@@ -663,17 +667,23 @@ cause has not been established. Candidates, none tested:
 If you tune one, tune it under real inference load. The dense-FP8 tile sweep in the root
 `CLAUDE.md` is the warning about doing it in isolation.
 
-**Vision:** the checkpoint has a vision tower. The profile turns it off with
-`--language-model-only`. Canary arm t6 ran it with `--limit-mm-per-prompt '{"image": 4, "video": 0}'`
-and read a synthetic image correctly: shapes, colours and left/right placement, in both thinking
-modes. Vision throughput was never measured, so it does not ship. To turn it on, swap those two
-flags.
+**Vision:** image input is on since 2026-12-06, through `--limit-mm-per-prompt '{"image": 8, "video": 0}'`.
+
+- 8 images per prompt is the limit. llmproxy's image trim handles requests over it: it drops the
+  oldest images in batches (`docs/workarounds.md`).
+- Verified live with a test image through the router. Before that, canary arm t6 (limit 4) read a
+  synthetic image correctly in both thinking modes: shapes, colours and left/right placement.
+- KV pool: 1,137,196 tokens with the vision tower loaded against 1,174,359 text-only, one spawn
+  each. The two text-only spawns of 2026-12-04 read 1,150,917 and 1,152,061.
+- Throughput with the vision tower loaded was never measured.
+- There is no per-image token cap. One has not been tried on Qwen4.
+- To go back to text only, replace the flag with `--language-model-only`.
 
 **Known oddities:**
 
 - With an image and `enable_thinking: false`, the canary's one probe wrote a
   "Thinking Process: ..." preamble into `content` with 0 reasoning tokens. Text-only output has
-  been clean. n=1, vision only.
+  been clean. n=1, vision only. The profile now takes images, so this can show up in normal use.
 - With thinking off, the model sometimes deliberates in `content` (seen on
   `regex_engine/nothink-s0`, which wrote 81,920 tokens of reasoning-style prose there). It can
   also stop very early with valid-looking code: `expr_eval/nothink-s1` stopped at 270 tokens.

@@ -88,7 +88,7 @@ llmpanel
 | `qwen3.8-27b-fast` | vLLM TP=4 + MTP | ~31 GB + KV | 131K | Thinking off by default — quick answers, bulk work |
 | `qwen3.8-flash-next` | llama-server Vulkan | ~81 GB | 262K (2 slots) | Qwen3.8-Flash-Next 125B (6B active), UD-IQ4_XS GGUF; single-user — throughput plateaus early, so for concurrent agents use `qwen3.8-flash-next-vllm` |
 | `qwen3.8-flash-next-vllm` | vLLM TP=4 + EP (v0.34.0) | ~19 GB/GPU + ~48 GB pinned host RAM (~96 GB host RAM) | 262K | Same model, W4A16 INT4. Decode scales with concurrency and stays flat all the way out to its full 262K window — the one profile here whose speed barely cares how deep the prompt is. Defaults to medium reasoning effort. Exclusive VRAM; needs all 4 GPUs |
-| `qwen4-35b-code` | vLLM TP=4 + EP + MTP (v0.34.0 + backport) | ~27 GB/GPU + ~42 GB pinned host RAM (~96 GB host RAM) | 1M | Qwen4-35B-A3B FP8 (MoE, ~3B active), thinking on (model default `high`). Its decode rate barely moves with depth, and the native 1,048,576-token window fits in the KV pool. Batches worse than `qwen3.6-35b-code` on short prompts. Runs through a Python-only backport mounted over the v0.34.0 image. Exclusive VRAM; needs all 4 GPUs |
+| `qwen4-35b-code` | vLLM TP=4 + EP + MTP (v0.34.0 + backport) | ~27 GB/GPU + ~42 GB pinned host RAM (~96 GB host RAM) | 1M | Qwen4-35B-A3B FP8 (MoE, ~3B active), thinking on (model default `high`). Its decode rate barely moves with depth, and the native 1,048,576-token window fits in the KV pool. Takes images (8 per prompt; speed with the vision tower loaded is unmeasured). Batches worse than `qwen3.6-35b-code` on short prompts. Runs through a Python-only backport mounted over the v0.34.0 image. Exclusive VRAM; needs all 4 GPUs |
 | `qwen3.6-27b-code` | vLLM TP=4 + MTP | ~31 GB + KV | 131K | Previous-generation dense 27B (FP8) — MTP + thinking; fast on short prompts |
 | `qwen3.6-35b-code` | vLLM TP=4 + MTP | ~35 GB | 131K | Previous generation (MoE, 3B active) — MTP + thinking |
 | `qwen3.6-35b-128k-nomtp` | vLLM TP=4 + TRITON_ATTN | ~35 GB | 131K | Previous-generation MoE (3B active) — thinking, no MTP, and it ships `--attention-backend TRITON_ATTN`, so the deep-context fix in `docs/rdna4-long-context.md` **is** applied: 62 tok/s on a 130K prompt against 2.2 without it, measured on a single stream with no arrivals. Also the second-fastest profile here on short-prompt aggregate |
@@ -240,7 +240,7 @@ all in **[docs/benchmarks.md](docs/benchmarks.md)**.
 | running many agents on short prompts | `qwen3.8-27b-code` | the fastest of the two dense 27B profiles here, though only by 0.9-3.2% — effectively a tie with `qwen3.6-27b-code`. MTP is what earns it: 43% serial and 10% at conc=32 over `qwen3.8-27b-think`, which drops MTP and switches attention backend. `gemma4-26b-a4b`, `qwen3.6-35b-128k-nomtp` and `qwen3.6-35b-code` all beat it on aggregate throughput at conc=32, with far fewer active parameters per token |
 | serving one or two clients at very long context | `qwen3.8-flash-next-vllm` | per-stream decode is flat (~55 tok/s) from 4K to 250K |
 | after raw short-prompt aggregate | `gemma4-26b-a4b` or `qwen3.6-35b-128k-nomtp` | 1443 and 1199 tok/s at conc=32, the two fastest cells measured here |
-| doing vision work | `gemma4-26b-q8` / `gemma4-12b-q4` | the GGUF + mmproj profiles |
+| doing vision work | `gemma4-26b-q8` / `gemma4-12b-q4` | the GGUF + mmproj profiles. `qwen3.8-flash-next-vllm` (4 images per prompt) and `qwen4-35b-code` (8) also take images |
 
 ### Where the rest of the data lives
 

@@ -136,9 +136,9 @@ def test_both_flags_take_the_smaller():
     ("flash-next-vllm", 4),
     ("qwen3.8-flash-next-vllm-text", 0),
     ("flash-next-vllm-text", 0),
-    ("qwen4-35b-code", 0),
-    ("qwen4", 0),
-    ("qwen4-35b", 0),
+    ("qwen4-35b-code", 8),
+    ("qwen4", 8),
+    ("qwen4-35b", 8),
     ("qwen3.8-27b-code", None),   # vLLM, neither flag
     ("gemma4-26b-q8", None),      # llama-server
     ("no-such-model", None),

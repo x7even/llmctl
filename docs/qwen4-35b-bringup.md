@@ -18,6 +18,13 @@ and `--compilation-config` capture, with no KV margin patch. Two live spawns thr
 validated the shipped profile; see [Live validation](#live-validation-of-the-shipped-profile-2026-12-04)
 at the end. The per-profile notes are in `docs/models.md`.
 
+**Update, 2026-12-06: image input is on.** The profile now has
+`--limit-mm-per-prompt '{"image": 8, "video": 0}'` where it had `--language-model-only`. It was
+verified live with a test image through the router. The KV pool was 1,137,196 tokens with the vision
+tower loaded against 1,174,359 text-only, one spawn each. Throughput with the vision tower loaded was
+never measured, and a per-image token cap has not been tried. Every figure below that is not from arm
+t6 is text-only.
+
 The canary sections below are unchanged. Every canary figure comes from **one spawn per arm**, and
 no canary spawn is band-classified, because `llmband` had no Qwen4 baseline at the time.
 
@@ -444,7 +451,8 @@ in 158 s. KV pool 1,125,593 tokens.
 - **Q3, num_spec=2 and the depth curve on MTP=1:** both measured above. MTP=2 loses to MTP=1 from conc=2 up, and the MTP=1 depth curve is flat at 120-131 tok/s from 2K to 519K.
 - **Q4, codetests at a high cap on MTP=1:** measured above.
 - **Q6, a `llmband` calibration:** done, with the caveat above.
-- **Q1, the image "Thinking Process" preamble:** still open. Vision is off in the profile.
+- **Q1, the image "Thinking Process" preamble:** still open. Image input has been on in the
+  profile since 2026-12-06, so it can now show up in normal use.
 - **Q2, the batching gap:** partly answered in [`qwen4-35b-scaling.md`](qwen4-35b-scaling.md).
   The AMD QSA indexer scorer takes ~54% of the step-time growth from 1 to 32 streams (1.1 → 30.2
   ms per step); the likely reason is its grid, which is sized by `max_model_len`, not by depth.

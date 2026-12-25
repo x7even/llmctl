@@ -176,6 +176,11 @@ target path matches its source and is `:ro`, that the image is v0.34.0, and that
 Re-run `bench/needle_check.py` after any edit to a patched file. Rules and the file table:
 root `CLAUDE.md` and `config/patches/vllm-v0.34.0-qwen4moe/README.md`.
 
+The profile takes images: `--limit-mm-per-prompt '{"image": 8, "video": 0}'`, with no
+`--mm-processor-kwargs` size cap (not tried on Qwen4). `bin/llmproxy` reads that limit out of `cmd`
+to trim requests over it, so changing the number changes the trim too. Do not add
+`--language-model-only` next to it: the proxy takes the smaller limit, 0, and strips every image.
+
 **Note**: llama-swap v223+ runs cmd without a shell — environment variables are NOT expanded.
 Use `__LLMSTACK_DIR__` as a placeholder in cmd strings; `scripts/configure` replaces it
 with the actual absolute path at setup time. Only `${MODEL_ID}` and `${PORT}` are

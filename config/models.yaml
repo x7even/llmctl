@@ -866,22 +866,28 @@ models:
   # parsers). Mount all 16 or none; v0.34.0 only (tests/test_configure.py pins both);
   # drop it when a pinned release that contains vllm#71659 is adopted. Do not edit the
   # patched files without re-running bench/needle_check.py.
-  # argv = canary arm t3-mtp1 unchanged (bench/results/qwen4-35b-canary-20261204/t3-mtp1).
+  # argv = canary arm t3-mtp1 (bench/results/qwen4-35b-canary-20261204/t3-mtp1) with image
+  # input switched on since 2026-12-06. Every throughput figure here is from the text-only argv.
   # MTP num_speculative_tokens 1, NOT the recipe's 3: one spawn per arm on medium-256,
   # MTP=1 117.6 / 379.3 / 484.4 / 610.3 tok/s (serial / conc=8 / 16 / 32) against MTP=3
   # 112.0 / 315.3 / 377.7 / 437.4. 0.34 re-runs the single MTP layer for every extra
   # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3).
   # MTP=2 (live, one spawn) 119.9 / 365.6 / 443.4 / 509.8, acceptance 48.5%. No-MTP wins
   # only at conc=32 (637.9). --compilation-config capture lists as on every MTP profile.
-  # --max-model-len -1 resolves to the native 1,048,576; KV pool 1,150,917 tokens.
+  # --max-model-len -1 resolves to the native 1,048,576. KV pool: 1,137,196 tokens with the
+  # vision tower loaded, 1,174,359 text-only, one spawn each (the 2026-12-04 text-only
+  # spawns read 1,150,917 and 1,152,061).
   # No KV margin patch here (one canary spawn, no throughput sweep behind its +6.3% pool).
   # No --default-chat-template-kwargs: the model's own default is reasoning_effort=high;
   # its levels are xhigh/high/low/off (medium and max are rejected with HTTP 400).
   # Thinking off: chat_template_kwargs {"enable_thinking": false} (or
   # {"reasoning_effort": "off"}); the top-level request field spells it "none".
-  # Text only (--language-model-only). Vision works (canary t6: shapes, colours and
-  # placement read correctly) but its throughput was never measured. To turn it on,
-  # replace --language-model-only with --limit-mm-per-prompt '{"image": 4, "video": 0}'.
+  # Image input: 8 images per prompt, no video. Verified live with a test image through the
+  # router. bin/llmproxy reads the limit from this cmd and trims older images from requests
+  # over it. There is no per-image token cap (not tried on Qwen4), and throughput with the
+  # vision tower loaded was never measured. Known glitch: with thinking off and an image
+  # attached, the model once wrote a "Thinking Process:" preamble into the answer.
+  # Text only: replace --limit-mm-per-prompt ... with --language-model-only.
   # llm-prestart: ~42 GiB of PLE table is pinned in host RAM (Shmem 44.1 GB measured),
   # as on Flash-Next, so the same page-cache guard sits in front of podman.
   # Exclusive VRAM (~26.9 GB per GPU at gmu 0.90, all 4 GPUs): unload other models first.
@@ -950,7 +956,7 @@ models:
         --served-model-name qwen4-35b-code
         --tensor-parallel-size 4
         --enable-expert-parallel
-        --language-model-only
+        --limit-mm-per-prompt '{"image": 8, "video": 0}'
         --load-format safetensors
         --max-model-len -1
         --max-num-seqs 32
@@ -968,7 +974,8 @@ models:
 
   # ─── llama-server: Gemma 4 26B-A4B Q8_0 GGUF (vision-capable) ──────────
   # Best for: multimodal tasks (image+text), strong general reasoning, vision QA
-  # Vision-capable via llama-server (loads mmproj alongside the GGUF); qwen3.8-flash-next-vllm also takes images
+  # Vision-capable via llama-server (loads mmproj alongside the GGUF); qwen3.8-flash-next-vllm and
+  # qwen4-35b-code also take images
   # Architecture: MoE with 26B total weights / 4B active params per token
   #   → fast decode despite Q8 size; comparable active-param cost to the Qwen3 MoEs
   # Backend: llama-server (Vulkan) — NOT vLLM (multimodal GGUF not supported in vLLM)

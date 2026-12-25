@@ -784,6 +784,24 @@ def test_qwen4moe_backport_mounts_all_16_files_or_none_at_the_right_targets():
     assert not problems, "; ".join(problems)
 
 
+def test_qwen4_profile_takes_images():
+    """qwen4-35b-code serves image input: 8 per prompt, no video, no per-image cap.
+
+    llmproxy reads this limit from the cmd, and takes 0 if --language-model-only is also
+    there, so the two flags must never sit together.
+    """
+    import json
+    import shlex
+    import yaml
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    toks = shlex.split(models["qwen4-35b-code"]["cmd"].replace("\n", " "))
+    assert toks.count("--limit-mm-per-prompt") == 1
+    limit = json.loads(toks[toks.index("--limit-mm-per-prompt") + 1])
+    assert limit == {"image": 8, "video": 0}
+    assert "--language-model-only" not in toks
+    assert "--mm-processor-kwargs" not in toks
+
+
 def test_configure_substitutes_the_patch_mount_placeholder():
     """scripts/configure must turn the patch mount into an absolute host path too."""
     src = (REPO / "config" / "models.yaml").read_text()
