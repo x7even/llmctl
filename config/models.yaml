@@ -16,8 +16,11 @@
 #   llmstack-vllm-<profile>   ← vLLM containers  (safetensors / FP8 / AWQ)
 #   llmstack-llama-<profile>  ← llama-server containers  (GGUF)
 #
-# Image pinning: every vLLM profile uses the same pinned tag
+# Image pinning: every vLLM profile but one uses the same pinned tag
 #   docker.io/vllm/vllm-openai-rocm:v0.34.0
+# The exception is glimmer-1.5-30b, on docker.io/vllm/vllm-openai-rocm:v0.36.0. Its upstream
+# support (vllm#75696) applies verbatim to v0.36.0 as a three-file mount; v0.36.0 itself
+# lacks it. This does not move the pin: no other profile has been tried on v0.36.0.
 # Flash-Next included (it was on a nightly-8cbd5d0 pin before 2026-11).
 # Never reference the moving :latest tag. Version bumps happen deliberately —
 # canary first, then update all refs at once. v0.34.0 replaced v0.26.0 after the
@@ -46,6 +49,7 @@
 # because under MTP the legacy flag resolves decode capture to request sizes {1,2,3,6}
 # only; the explicit form gives [1,2,4,8,16,32] (+3.9% conc=8, +2% conc=4 on
 # qwen3.8-27b-code, docs/upgrade-plan-2026-11.md Phase 1). Never pass both flags.
+# glimmer-1.5-30b (v0.36.0, DFlash) passes neither: see the note above that profile.
 
 healthCheckTimeout: 2100  # seconds; conservative ceiling, not the expected wait — measured
 # v0.26.0 first boots (4 profiles, 2026-07-27) all landed at ~2-3 min (see CLAUDE.md
@@ -971,10 +975,97 @@ models:
         --compilation-config '{"prefill_cudagraph_capture_token_sizes":[1,2,4,8,16,32],"decode_cudagraph_capture_request_sizes":[1,2,4,8,16,32]}'
     cmdStop: podman stop llmstack-vllm-${MODEL_ID}
 
+  # ─── vLLM: Muse Glimmer 1.5 30B BF16 (TP4, DFlash drafter) ───────────────
+  # meta-models/Muse-Glimmer-1.5-30B (Apache 2.0, 56 GiB) plus its drafter
+  # Muse-Glimmer-1.5-30B-assistant (5.2 GiB). Dense, 52 layers: 39 sliding-window (2048) and
+  # 13 full-attention, vision encoder included. Full write-up: docs/glimmer-1.5-bringup.md.
+  # Image: the ONE profile on v0.36.0. Glimmer 1.5 support (vllm#75696) was merged after the
+  # v0.36.0 branch was cut, so the three -v lines under config/patches/vllm-v0.36.0-glimmer15
+  # add it. Mount all three or none, on v0.36.0 only, at the python3.14 path (v0.34.0 is 3.12).
+  # Drop them when a pinned release that contains vllm#75696 is adopted.
+  # Caches: .vllm-cache-0.36 / .triton-cache-0.36, not shared with the v0.34.0 profiles
+  # (different vLLM and Python). Create them once: mkdir -p .vllm-cache-0.36 .triton-cache-0.36
+  # The vLLM argv is the one measured on 2026-12-25 in a direct container launch. The profile has
+  # not been started through llama-swap yet.
+  # Drafter schedule: 15 draft tokens at 1-3 running requests, 7 at 4-9, 3 at 10-32. Measured
+  # 93 / 236 / 387 / 646 / 904 tok/s total at conc=1 / 4 / 8 / 16 / 32, against 88 / 304 / 461
+  # at conc=1 / 8 / 32 with a fixed 15 (1,024-token outputs, effort low, one run each, ad-hoc
+  # script: do not compare with medium-256 figures). No drafter: ~35-38 at conc=1.
+  # --max-model-len -1 auto-fits to 992,000 with the drafter (KV pool 992,119 tokens). Without
+  # --speculative-config it is the full 1,048,576 with a 1,738,894-token pool.
+  # No capture-size flag, unlike every other vLLM profile: this is the argv that was measured,
+  # and v0.36.0's own defaults are short here (8-30 s of capture). A shorter list is untested.
+  # No KV margin patch: it is a v0.34.0 module.
+  # No --default-chat-template-kwargs: the model's default is reasoning_effort=xhigh; levels are
+  # low/medium/high/xhigh.
+  # Image input: 8 per prompt, no video. bin/llmproxy reads the limit from this cmd.
+  # llm-prestart 64 GiB is an ESTIMATE (56 + 5.2 GiB of weight files, rounded up).
+  glimmer-1.5-30b:
+    name: "Muse Glimmer 1.5 30B BF16 (vLLM, TP4, DFlash)"
+    ttl: 0
+    metadata:
+      requires:
+        gpus: [4]
+        vram_total_gib: 115
+        estimate: true
+        note: "only TP4 was run; VRAM is gpu-memory-utilization 0.90 x 4 cards; host RAM need not measured"
+    checkEndpoint: /health
+    concurrencyLimit: 32
+    aliases:
+      - glimmer
+      - muse-glimmer
+    # vLLM only answers to --served-model-name, so without this every alias 404s.
+    useModelName: glimmer-1.5-30b
+    cmd: |
+      __LLMSTACK_DIR__/scripts/llm-prestart
+        --need-free-gib 64
+        --keep /mnt/models/llm/Muse-Glimmer-1.5-30B
+        --keep /mnt/models/llm/Muse-Glimmer-1.5-30B-assistant
+        --
+      podman run --replace --rm
+        --name llmstack-vllm-${MODEL_ID}
+        --device=/dev/kfd
+        --device=/dev/dri
+        --group-add keep-groups
+        --security-opt seccomp=unconfined
+        --security-opt apparmor=unconfined
+        --ipc=private
+        --shm-size=32g
+        --ulimit memlock=-1:-1
+        --network=host
+        -v /mnt/models/llm:/models:ro
+        -v __LLMSTACK_DIR__/.vllm-cache-0.36:/root/.cache/vllm
+        -v __LLMSTACK_DIR__/.triton-cache-0.36:/root/.triton/cache
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.36.0-glimmer15/patched/vllm/model_executor/models/muse_glimmer.py:/usr/local/lib/python3.14/dist-packages/vllm/model_executor/models/muse_glimmer.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.36.0-glimmer15/patched/vllm/reasoning/muse_reasoning_parser.py:/usr/local/lib/python3.14/dist-packages/vllm/reasoning/muse_reasoning_parser.py:ro
+        -v __LLMSTACK_DIR__/config/patches/vllm-v0.36.0-glimmer15/patched/vllm/tool_parsers/muse_glimmer_tool_parser.py:/usr/local/lib/python3.14/dist-packages/vllm/tool_parsers/muse_glimmer_tool_parser.py:ro
+        -e HSA_ENABLE_SDMA=0
+        -e TORCH_BLAS_PREFER_HIPBLASLT=1
+        -e VLLM_ROCM_USE_AITER=0
+        -e GPU_MAX_HW_QUEUES=1
+        --entrypoint=""
+        docker.io/vllm/vllm-openai-rocm:v0.36.0
+        vllm serve /models/Muse-Glimmer-1.5-30B
+        --host 127.0.0.1
+        --port ${PORT}
+        --served-model-name glimmer-1.5-30b
+        --tensor-parallel-size 4
+        --max-model-len -1
+        --max-num-seqs 32
+        --max-num-batched-tokens 8192
+        --gpu-memory-utilization 0.90
+        --enable-prefix-caching
+        --limit-mm-per-prompt '{"image": 8, "video": 0}'
+        --reasoning-parser muse_glimmer
+        --enable-auto-tool-choice
+        --tool-call-parser muse_glimmer
+        --speculative-config '{"method":"dflash","model":"/models/Muse-Glimmer-1.5-30B-assistant","num_speculative_tokens":15,"num_speculative_tokens_per_batch_size":[[1,3,15],[4,9,7],[10,32,3]]}'
+    cmdStop: podman stop llmstack-vllm-${MODEL_ID}
+
   # ─── llama-server: Gemma 4 26B-A4B Q8_0 GGUF (vision-capable) ──────────
   # Best for: multimodal tasks (image+text), strong general reasoning, vision QA
-  # Vision-capable via llama-server (loads mmproj alongside the GGUF); qwen3.8-flash-next-vllm and
-  # qwen4-35b-code also take images
+  # Vision-capable via llama-server (loads mmproj alongside the GGUF); qwen3.8-flash-next-vllm,
+  # qwen4-35b-code and glimmer-1.5-30b also take images
   # Architecture: MoE with 26B total weights / 4B active params per token
   #   → fast decode despite Q8 size; comparable active-param cost to the Qwen3 MoEs
   # Backend: llama-server (Vulkan) — NOT vLLM (multimodal GGUF not supported in vLLM)

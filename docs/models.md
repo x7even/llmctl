@@ -17,7 +17,8 @@ No screen; GPU-only headless rig. PCIe 5.0 ×16 per slot.
 
 | Image | vLLM | ROCm | Use when |
 |---|---|---|---|
-| `docker.io/vllm/vllm-openai-rocm:v0.34.0` | 0.34.0 | 10.0 (userspace) | All vLLM profiles, Flash-Next included (pinned 2026-11, `docs/upgrade-plan-2026-11.md`) |
+| `docker.io/vllm/vllm-openai-rocm:v0.34.0` | 0.34.0 | 10.0 (userspace) | All vLLM profiles except `glimmer-1.5-30b`, Flash-Next included (pinned 2026-11, `docs/upgrade-plan-2026-11.md`) |
+| `docker.io/vllm/vllm-openai-rocm:v0.36.0` | 0.36.0 | not recorded | `glimmer-1.5-30b` only, with a three-file backport (`docs/glimmer-1.5-bringup.md`) |
 | `docker.io/vllm/vllm-openai-rocm:v0.26.0` | 0.26.0+rocm723 | 7.2.3 | Previous pin; **emergency rollback only** since 2026-11-27 (0.34.0 is the minimum for all new work). Same image as `localhost/llmstack-vllm-rollback:v0.26.0` |
 | `localhost/llmstack-llama:latest` | llama.cpp | Vulkan | GGUF models |
 
@@ -48,7 +49,8 @@ Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 142–217 s, an
 
 The compilation cache is mounted via `-v .vllm-cache:/root/.cache/vllm` and
 `-v .triton-cache:/root/.triton/cache`. After the first start these directories
-are populated and subsequent starts skip the Inductor compilation.
+are populated and subsequent starts skip the Inductor compilation. `glimmer-1.5-30b` uses its own
+`.vllm-cache-0.36` and `.triton-cache-0.36`; create both with `mkdir -p` before its first start.
 
 `healthCheckTimeout` and the `llmctl swap` timeout are both 2100 s. That is a ceiling, not the
 expected wait. Run `llmctl logs <profile>` and wait for "Application startup complete."
@@ -692,6 +694,42 @@ If you tune one, tune it under real inference load. The dense-FP8 tile sweep in 
 - The startup log names no attention backend for the QSA layers. The lines it does print are
   `Using Triton/FLA GDN prefill kernel` and `GDN spec decode kernel: cuda`. The attention block
   size is set to 576 tokens to match the mamba page size.
+
+---
+
+### `glimmer-1.5-30b` — Muse Glimmer 1.5, dense 30B with a DFlash drafter
+
+**Aliases:** `glimmer`, `muse-glimmer`
+
+**Status:** new on 2026-12-25 and smoke-checked only. The figures below come from direct container
+launches with the same vLLM flags; the profile has not been started through llama-swap.
+
+`meta-models/Muse-Glimmer-1.5-30B` in BF16 (56 GiB) with the
+`meta-models/Muse-Glimmer-1.5-30B-assistant` drafter (5.2 GiB). Dense, 52 layers: 39 sliding-window
+(2,048 tokens) and 13 full-attention. TP4, `--gpu-memory-utilization 0.90`, `--max-num-seqs 32`.
+
+It is the only profile on v0.36.0, with upstream vllm#75696 mounted over the image
+(`config/patches/vllm-v0.36.0-glimmer15/`).
+
+| | conc=1 | conc=4 | conc=8 | conc=16 | conc=32 |
+|---|---|---|---|---|---|
+| Total tok/s, as shipped | 93 | 236 | 387 | 646 | 904 |
+
+1,024-token outputs, `reasoning_effort: low`, one run per cell, ad-hoc script. **Not comparable with
+the `medium-256` tables in this file.**
+
+- **Drafter schedule:** 15 draft tokens with 1-3 requests running, 7 with 4-9, 3 with 10-32. A fixed
+  15 gave 461 tok/s at conc=32 against 904.
+- **Context:** auto-fits to 992,000 tokens, and one request that long fills the 992,119-token KV
+  pool. Without the drafter it is the full 1,048,576 with a 1,738,894-token pool, at ~35-38 tok/s on
+  a single stream.
+- **Startup:** healthy in ~135 s.
+- **Thinking:** the model default is `xhigh`; levels are `low`, `medium`, `high` and `xhigh`.
+- **Sampling:** the model recommends temperature 1.0, top_p 0.95, top_k 64.
+- **Images:** 8 per prompt, video off. One solid-colour test image was identified correctly. Vision
+  throughput was not measured.
+- **Not tested:** code quality, the repo benchmark suite, long-context retrieval, many-hour runs.
+  The full list is in `docs/glimmer-1.5-bringup.md`.
 
 ---
 

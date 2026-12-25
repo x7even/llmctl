@@ -1,0 +1,131 @@
+# Muse Glimmer 1.5 30B on v0.36.0: bring-up (2026-12-25)
+
+**Result:** the model serves at TP4 on 4x R9700 with its DFlash drafter, on
+`docker.io/vllm/vllm-openai-rocm:v0.36.0` plus a three-file backport of upstream vllm#75696. Basic
+smoke checks passed. Throughput was measured with an ad-hoc script, one run per cell. Output quality
+was not tested.
+
+It ships as `glimmer-1.5-30b` (aliases `glimmer`, `muse-glimmer`). **The profile itself has not been
+started through llama-swap.** The measurements come from direct container launches with the same
+vLLM flags.
+
+## Model
+
+| | |
+|---|---|
+| Model | `meta-models/Muse-Glimmer-1.5-30B`, BF16, 56 GiB, revision `4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa` |
+| Drafter | `meta-models/Muse-Glimmer-1.5-30B-assistant`, `DFlash2DraftModel`, 5.2 GiB. Downloaded from `main`; the revision was not recorded |
+| License | Apache 2.0 |
+| Decoder | Dense, 52 layers, hidden size 6656, 32 heads, 2 KV heads |
+| Attention | 39 sliding-window layers (window 2048) and 13 full-attention layers |
+| Context | `max_position_embeddings` 1,048,576 |
+| Vision | Encoder included |
+
+## Why this profile is on v0.36.0
+
+Every other vLLM profile stays on v0.34.0. Glimmer 1.5 support was merged upstream on 2026-12-21
+(vllm#75696), and the files it changes match v0.36.0 exactly, so the backport is a verbatim copy.
+v0.36.0 as released does not include it: the release branch was cut earlier. The patch is in
+`config/patches/vllm-v0.36.0-glimmer15/`.
+
+Image digest on the rig: `sha256:dd3466f9a2bb631aba3072e8c62fe5c291190cb845aadb85f9d96965834a6dbf`.
+
+This does not move the pin for the other profiles. None of them has been tried on v0.36.0.
+
+## Before the first start
+
+The profile has its own compile caches, because the v0.34.0 profiles run a different vLLM and a
+different Python (3.12 against 3.14). Nothing creates the directories for you, and podman refuses to
+start a container whose mount source is missing:
+
+```bash
+mkdir -p .vllm-cache-0.36 .triton-cache-0.36    # in the repo root
+```
+
+## Launch
+
+```bash
+vllm serve /models/Muse-Glimmer-1.5-30B \
+  --tensor-parallel-size 4 --max-model-len -1 \
+  --max-num-seqs 32 --max-num-batched-tokens 8192 \
+  --gpu-memory-utilization 0.90 --enable-prefix-caching \
+  --limit-mm-per-prompt '{"image": 8, "video": 0}' \
+  --reasoning-parser muse_glimmer \
+  --enable-auto-tool-choice --tool-call-parser muse_glimmer \
+  --speculative-config '{"method":"dflash","model":"/models/Muse-Glimmer-1.5-30B-assistant","num_speculative_tokens":15,"num_speculative_tokens_per_batch_size":[[1,3,15],[4,9,7],[10,32,3]]}'
+```
+
+Container environment: `HSA_ENABLE_SDMA=0`, `TORCH_BLAS_PREFER_HIPBLASLT=1`,
+`VLLM_ROCM_USE_AITER=0`, `GPU_MAX_HW_QUEUES=1`.
+
+The batch-size schedule drafts 15 tokens with 1-3 requests running, 7 with 4-9, and 3 with 10-32.
+
+## Measurements
+
+Total output tok/s. 1,024-token outputs, `reasoning_effort: low`, one run per cell, ad-hoc script.
+**Do not compare these with the `medium-256` tables elsewhere in this repo.** The prompts, output
+lengths and script are different. A dash means not measured.
+
+| | No drafter | Drafter, fixed 15 | Drafter, schedule (shipped) |
+|---|---|---|---|
+| Time to healthy | ~100 s | ~140 s | ~135 s |
+| Context | 1,048,576 | 996,096 (auto-fit) | 992,000 (auto-fit) |
+| KV pool, tokens | 1,738,894 | 996,215 | 992,119 |
+| conc=1 | ~35-38 | 88 | 93 |
+| conc=4 | - | - | 236 |
+| conc=8 | - | 304 | 387 |
+| conc=16 | - | - | 646 |
+| conc=32 | - | 461 | 904 |
+
+- The schedule beats the fixed setting most at high concurrency: 904 against 461 tok/s at conc=32.
+  With a fixed 15 draft tokens, about 3.0-3.5 were accepted per step on average under load, so most
+  of the long drafts were wasted.
+- **The drafter costs KV space.** The pool drops from 1,738,894 to 992,119 tokens, and vLLM lowers
+  the context to just under 1M to fit. One full-length request fills the whole pool.
+- For the full 1,048,576 context or the larger pool, remove `--speculative-config`. Single-stream
+  speed then falls to ~35-38 tok/s.
+- There were no GPU kernel errors across the three loads.
+
+## Smoke checks
+
+All passed with and without the drafter:
+
+- an arithmetic question, with the reasoning in `reasoning` and the answer in `content`;
+- a tool call, with correct `tool_calls` and `finish_reason: tool_calls`;
+- a solid-colour test image, identified correctly;
+- a request with `reasoning_effort: "low"`, accepted.
+
+## Capture sizes: no explicit list
+
+The other vLLM profiles state their graph capture sizes. This one leaves them at vLLM's defaults,
+because that is what was measured. The startup logs show that the v0.36.0 defaults are short:
+
+| | Prefill sizes | Decode request sizes | Capture time | Graph memory per GPU |
+|---|---|---|---|---|
+| No drafter | 11, up to 64 | 1, 2, 4, 8, 16, 24, 32 | 8 s | 0.39-0.59 GiB |
+| Drafter, fixed 15 | 51, up to 512 | every size from 1 to 32 | 30 s | 4.12-4.96 GiB |
+
+No log was kept for the shipped schedule, so its capture figures are unknown. A shorter explicit
+list might return some graph memory to the KV pool. That has not been tried.
+
+## Client notes
+
+- `reasoning_effort` takes `low`, `medium`, `high` or `xhigh`. The model's default is `xhigh`, and
+  the profile does not change it.
+- The model's `generation_config` recommends temperature 1.0, top_p 0.95 and top_k 64. The startup
+  log shows vLLM applying these when a request sets none.
+- Up to 8 images per prompt. Video is off. The startup log says the drafter gets text-only inputs, so
+  it may help less on image prompts.
+
+## Not tested
+
+- The profile through llama-swap, `scripts/llm-prestart` and the router
+- Code-task quality, and the repo's benchmark suite
+- Long-context retrieval (`bench/needle_check.py`)
+- Vision throughput, and video
+- Behaviour over many hours
+- `--max-num-seqs` above 32
+- The KV margin patch, which is tied to v0.34.0 and is not mounted here
+- A decode-band check: `scripts/llmband` has no baseline for this profile
+- Host RAM needs. `--need-free-gib 64` is an estimate: 56 + 5.2 GiB of weight files, rounded up
+- Fewer than 4 GPUs

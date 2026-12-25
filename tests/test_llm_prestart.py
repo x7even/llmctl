@@ -140,6 +140,14 @@ def test_qwen4_profile_uses_wrapper_in_front_of_podman():
     _assert_profile_uses_wrapper("qwen4-35b-code")
 
 
+def test_glimmer_profile_uses_wrapper_and_keeps_model_and_drafter():
+    _assert_profile_uses_wrapper("glimmer-1.5-30b")
+    # The drafter is a second model directory; without its own --keep it could be evicted.
+    text = (REPO / "config" / "models.yaml").read_text()
+    for d in ("Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B-assistant"):
+        assert f"        --keep /mnt/models/llm/{d}\n" in text
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

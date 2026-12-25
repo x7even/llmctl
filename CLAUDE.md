@@ -121,6 +121,9 @@ unload the model the moment it becomes healthy. All FP8-35B profiles set `ttl: 0
 The cache directories `.vllm-cache/` and `.triton-cache/` live in this repo root (gitignored).
 They **must exist on the host** — created automatically by `mkdir -p .vllm-cache .triton-cache`
 and mounted into every vLLM container. Without the mounts, every start is a cold compile.
+`glimmer-1.5-30b` runs on v0.36.0 (Python 3.14, not 3.12) and has its own pair, so run
+`mkdir -p .vllm-cache-0.36 .triton-cache-0.36` before its first start. Nothing else creates them, and
+podman will not start a container whose mount source is missing.
 
 To watch startup progress: `llmctl logs <profile>` — wait for "Application startup complete."
 `healthCheckTimeout` in models.yaml is 2100 s, a ceiling for slow or cold first boots, not the expected wait.
@@ -146,10 +149,13 @@ vllm serve /models/...
 #    to request sizes {1,2,3,6}, so state both lists explicitly. Measured +3.9% at conc=8,
 #    +2% at conc=4 (docs/upgrade-plan-2026-11.md, Phase 1 A5):
 --compilation-config '{"prefill_cudagraph_capture_token_sizes":[1,2,4,8,16,32],"decode_cudagraph_capture_request_sizes":[1,2,4,8,16,32]}'
+#    One exception: glimmer-1.5-30b (v0.36.0) states none. It ships the argv that was measured,
+#    and the defaults there are short (docs/glimmer-1.5-bringup.md). Do not copy that elsewhere.
 
 # 3. Persistent cache volumes — without these, torch.compile re-runs every start
 -v __LLMSTACK_DIR__/.vllm-cache:/root/.cache/vllm
 -v __LLMSTACK_DIR__/.triton-cache:/root/.triton/cache
+#    (glimmer-1.5-30b: .vllm-cache-0.36 and .triton-cache-0.36)
 ```
 
 ```yaml
@@ -235,6 +241,20 @@ adapted hunk are listed in that directory's `README.md`. Rules:
   adapter or renderer can still serve fluent text.
 - It composes with the KV margin patch (a different file), but no profile carries both.
 
+### Glimmer 1.5 backport patch — one profile, v0.36.0 only
+
+`glimmer-1.5-30b` is the only profile on `docker.io/vllm/vllm-openai-rocm:v0.36.0`. That release was
+branched before upstream merged Glimmer 1.5 support (vllm#75696), so the profile bind-mounts the PR's
+three non-test files from `config/patches/vllm-v0.36.0-glimmer15/patched/`, all `:ro`. They are
+verbatim upstream files. Rules:
+- **v0.36.0 only, all three or none.** `tests/test_configure.py` checks the image, the file set, each
+  target path and the profile.
+- **The target is `/usr/local/lib/python3.14/dist-packages/`**, not 3.12 as on v0.34.0. A mount on
+  the wrong path shadows nothing and gives no error.
+- **Never mount the KV margin patch here.** It is a v0.34.0 module.
+- **Drop it** when a pinned release that contains vllm#75696 is adopted.
+- It does not move the pin. No other profile has been tried on v0.36.0.
+
 ### AWQ + expert-parallel = hard crash
 
 **Never combine `--quantization awq` with `--enable-expert-parallel`.**
@@ -263,7 +283,7 @@ cleanup; the rollback image is now `docker.io/vllm/vllm-openai-rocm:v0.26.0` its
 transformers 5.7.0.dev0. Transformers 5.x removed `all_special_tokens_extended`, which
 causes `AttributeError` on Qwen3 models at startup. **Do not use this image.**
 
-All vLLM profiles must use: `docker.io/vllm/vllm-openai-rocm:v0.34.0` (vLLM 0.34.0), both Flash-Next profiles included. It was adopted after the 2026-11 canary, in which every profile passed (docs/upgrade-plan-2026-11.md). Pinned tag policy: never reference the moving `:latest` tag — bump the pin here, in config/models.yaml, config/CLAUDE.md, and scripts/ together after canary validation (history: docs/upgrade-plan-2026-07.md for v0.26.0; the 2026-10 v0.31.0 canary was held back for a conc=8/16 throughput regression, see docs/upgrade-plan-2026-10.md). **Policy (2026-11-27): v0.34.0 is the minimum** for all new work, canaries, profiles and benchmarks. v0.26.0 and the old Flash-Next nightly are emergency rollback only, and the 0.26 figures in this file are history. Emergency rollback: re-pin `docker.io/vllm/vllm-openai-rocm:v0.26.0` (still local), remove the KV margin patch mount, and restore `--cudagraph-capture-sizes 1 2 4 8 16 32` on the MTP profiles; the steps are in the plan doc's Phase 4.
+All vLLM profiles must use: `docker.io/vllm/vllm-openai-rocm:v0.34.0` (vLLM 0.34.0), both Flash-Next profiles included. The one exception is `glimmer-1.5-30b`, on `docker.io/vllm/vllm-openai-rocm:v0.36.0` (see its patch section above). It was adopted after the 2026-11 canary, in which every profile passed (docs/upgrade-plan-2026-11.md). Pinned tag policy: never reference the moving `:latest` tag — bump the pin here, in config/models.yaml, config/CLAUDE.md, and scripts/ together after canary validation (history: docs/upgrade-plan-2026-07.md for v0.26.0; the 2026-10 v0.31.0 canary was held back for a conc=8/16 throughput regression, see docs/upgrade-plan-2026-10.md). **Policy (2026-11-27): v0.34.0 is the minimum** for all new work, canaries, profiles and benchmarks. v0.26.0 and the old Flash-Next nightly are emergency rollback only, and the 0.26 figures in this file are history. Emergency rollback: re-pin `docker.io/vllm/vllm-openai-rocm:v0.26.0` (still local), remove the KV margin patch mount, and restore `--cudagraph-capture-sizes 1 2 4 8 16 32` on the MTP profiles; the steps are in the plan doc's Phase 4.
 
 Three things 0.34 changes for clients and operators:
 - **`reasoning` replaces `reasoning_content`** in chat responses and stream deltas. Readers in this repo accept both.
@@ -346,6 +366,7 @@ See `tui/CLAUDE.md` for architecture and coding conventions.
 | `qwen3.8-flash-next-vllm` | vLLM TP4+EP (v0.34.0; was a nightly pin) | ~19 GB/GPU + ~48 GB pinned PLE in host RAM (~96 GB host RAM recommended) | 6B (MoE, 125B) | W4A16 INT4 + FP8 PLE; **vision on** (images capped at 4,096 tokens, 4 per prompt); 262K ctx, **medium effort by default** (xhigh runs away); 55.5 tok/s serial (**intermittent single-stream latency tail, cause not established** -- see `docs/models.md`), 204 @ conc=8, 251 @ conc=16, 460 @ conc=32, flat ~55 out to 258K; gained `GPU_MAX_HW_QUEUES=1` on 2026-10-19 (worth 1.66x on long generations; at `medium-256` it moved conc=8 only, from 140.1-181.5 to 204.1/204.3, and conc=16/32 are inside the unflagged spread); needs `--ulimit memlock=-1:-1` and all 4 GPUs; exclusive VRAM. **v0.34: 60.8 serial, 245 @ conc=8, 462 @ conc=32, 61.7 at 130K; KV pool ~553K tokens with the KV margin patch (~394K stock same day; 589,824 on the nightly)** |
 | `qwen3.8-flash-next-vllm-text` | vLLM TP4+EP (v0.34.0) | as above | 6B (MoE, 125B) | Same profile with the vision tower off (`--language-model-only`, as shipped before 2026-11-20); for pure-text fleets, where the vision canary measured text ~4.5% faster at conc=8 and ~11% at conc=16 (one spawn pair). Alias `flash-next-vllm-text`; exclusive VRAM with the vision profile, so switching is a full respawn |
 | `qwen4-35b-code` ✓ | vLLM TP4+EP + MTP=1 (v0.34.0 + Qwen4 backport) | ~27 GB/GPU + ~42 GB pinned PLE in host RAM (~96 GB host RAM) | 3B (MoE, 35B) | Qwen4-35B-A3B FP8, thinking on (model default `high`; levels xhigh/high/low/off, `medium` is a 400). **1M context; KV pool 1,137,196 tokens with the vision tower loaded, 1,174,359 text-only (one spawn each).** **Image input on**, 8 per prompt, no per-image token cap; throughput with the vision tower loaded was never measured. Text-only live spawn B: 119.4 serial, 378 @ conc=8, 587 @ conc=32. Flat with depth: 123 tok/s at 519K, 120 at 130K. Needle 10/10 to 1.04M. Batches far worse than `qwen3.6-35b-code` (38% of it at conc=32; partly explained, one profiled spawn: `docs/qwen4-35b-scaling.md`). MTP=1, not the card's 3: on 0.34 both 3 and 2 are slower (2 is 13% behind at conc=32, one spawn). Exclusive VRAM; `llm-prestart` in front. `docs/models.md`, `docs/qwen4-35b-bringup.md` |
+| `glimmer-1.5-30b` | vLLM TP4 + DFlash drafter (v0.36.0 + Glimmer 1.5 backport) | 0.90 of all 4 GPUs (56 GiB weights + 5.2 GiB drafter) | 30B (dense) | Muse Glimmer 1.5 BF16, thinking on (model default `xhigh`; levels low/medium/high/xhigh). Context auto-fits to 992,000; KV pool 992,119 tokens. **Image input on**, 8 per prompt. 93 tok/s @ conc=1, 387 @ conc=8, 904 @ conc=32 (ad-hoc script, 1,024-token outputs, one run each: **not comparable with the `medium-256` figures in this table**). Smoke-checked only: the repo benchmark, code quality and long-context retrieval are untested, and it has not been started through llama-swap. Exclusive VRAM. `docs/glimmer-1.5-bringup.md` |
 | `qwen3.6-27b-code` ✓ | vLLM + MTP | ~31 GB + KV | 27B (dense) | Previous-gen dense 27B, restored 2026-10-19; 131K ctx; matches `qwen3.8-27b-code` at `medium-256`, 6-9% behind it at depth |
 | `qwen3.6-35b-code` | vLLM + MTP | ~35 GB | 3B (MoE) | Previous gen, MTP + thinking. **v0.34: 150.2 serial, 1563 @ conc=32, 140.4 at 130K** (was 7.3 on v0.26); **KV pool 1,217,331 tokens with the KV margin patch (1,088,989 stock; one spawn each)** |
 | `qwen3.6-35b-128k-nomtp` ✓ | vLLM + TRITON_ATTN | ~35 GB | 3B (MoE) | **The deep-context profile.** 62 tok/s at 130K serial (vs 33 on `27b-think`), 440 at 16K×8, 231 at 64K×4; no short-prompt cost either (TRITON +3.9% at conc=8, matched n=128) (v0.26). **v0.34: 86.4 at 130K, 103.3 serial** |
@@ -361,7 +382,7 @@ reference set, and `qwen3.6-27b-code` as the previous-generation dense 27B. Olde
 were removed from `config/models.yaml`; restore from git history if needed.
 
 Use aliases for common swaps: `llmctl swap qwen3.8` (→ 27b-code), `llmctl swap 27b-fast`, `llmctl swap 27b-think`,
-`llmctl swap flash-next`, `llmctl swap flash-next-vllm` (text+image), `llmctl swap flash-next-vllm-text`, `llmctl swap qwen4` (→ qwen4-35b-code; `qwen4-35b` also works), `llmctl swap gemma4` (→ 26B Q8 vision), `llmctl swap gemma4-vllm` (→ 26B vLLM).
+`llmctl swap flash-next`, `llmctl swap flash-next-vllm` (text+image), `llmctl swap flash-next-vllm-text`, `llmctl swap qwen4` (→ qwen4-35b-code; `qwen4-35b` also works), `llmctl swap glimmer` (→ glimmer-1.5-30b), `llmctl swap gemma4` (→ 26B Q8 vision), `llmctl swap gemma4-vllm` (→ 26B vLLM).
 ✓ = on disk and benchmarked
 
 ---
@@ -758,6 +779,8 @@ config/models.yaml   Single source of truth for all model profiles
 config/templates/    Custom Jinja chat templates
 config/patches/vllm-v0.34.0/  KV margin patch (bind-mounted on three profiles) + its diffs against 0.34.0
 config/patches/vllm-v0.34.0-qwen4moe/  Qwen4-35B backport of vllm#71659 (16 files, bind-mounted on qwen4-35b-code only)
+config/patches/vllm-v0.36.0-glimmer15/  Glimmer 1.5 backport of vllm#75696 (3 files, bind-mounted on glimmer-1.5-30b only)
+docs/glimmer-1.5-bringup.md    Muse Glimmer 1.5: backport, measurements, what is untested
 docs/qwen4-35b-bringup.md      Qwen4-35B-A3B: backport, canary arms, live validation of the shipped profile
 docs/qwen4-35b-scaling.md      Why Qwen4 decode batches badly: one profiled spawn, partial
 tui/                 Go source for llmpanel (Bubbletea)
@@ -786,4 +809,5 @@ bench/report_full_table.py  Regenerates docs/benchmark-results-full.{md,csv} fro
 bench/needle_check.py Long-context retrieval, sweeping needle position — the correctness gate for kernel changes
 .vllm-cache/         Persistent Inductor compilation cache (gitignored)
 .triton-cache/       Persistent Triton kernel cache (gitignored)
+.vllm-cache-0.36/, .triton-cache-0.36/  The same caches for glimmer-1.5-30b on v0.36.0 (gitignored)
 ```

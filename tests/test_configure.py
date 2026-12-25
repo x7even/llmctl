@@ -291,7 +291,7 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     text = (REPO / "config" / "models.yaml").read_text()
     _, profiles, _ = cfg.split_profiles(text)
     names = [n for n, _ in profiles]
-    assert len(names) == 15, names
+    assert len(names) == 16, names
     req = llmhw.parse_requires(text)
     missing = [n for n in names if n not in req]
     assert not missing, f"profiles without metadata.requires: {missing}"
@@ -314,6 +314,10 @@ def test_real_config_profiles_all_have_requires_and_known_values():
     # Qwen4-35B: TP4+EP only as measured, pinned PLE table like Flash-Next
     assert req["qwen4-35b-code"]["gpus"] == [4] and not req["qwen4-35b-code"].get("estimate")
     assert req["qwen4-35b-code"]["host_ram_gib"] == 96
+    # Glimmer 1.5: only TP4 was run, and nobody measured its host RAM, so it stays an
+    # estimate and must not gate on a host_ram_gib figure.
+    assert req["glimmer-1.5-30b"]["gpus"] == [4] and req["glimmer-1.5-30b"]["estimate"] is True
+    assert "host_ram_gib" not in req["glimmer-1.5-30b"]
 
 
 # ── Host RAM ────────────────────────────────────────────────────────────────
@@ -617,8 +621,16 @@ def test_every_vllm_profile_sets_use_model_name_to_its_served_model_name():
     assert not problems, "; ".join(problems)
 
 
-def test_every_vllm_profile_pins_one_image_and_the_right_capture_form():
-    """Mandatory item 2 as it reads on vLLM 0.34, plus the single-pin policy.
+VLLM_PIN = "docker.io/vllm/vllm-openai-rocm:v0.34.0"
+# Profiles allowed off the pin, each with its exact image. Adding one is a deliberate edit.
+VLLM_IMAGE_EXCEPTIONS = {"glimmer-1.5-30b": "docker.io/vllm/vllm-openai-rocm:v0.36.0"}
+# Profiles that ship vLLM's default capture sizes on purpose (docs/glimmer-1.5-bringup.md).
+DEFAULT_CAPTURE_PROFILES = {"glimmer-1.5-30b"}
+
+
+def test_every_vllm_profile_uses_its_pinned_image_and_the_right_capture_form():
+    """Mandatory item 2 as it reads on vLLM 0.34, plus the image pin policy: every profile
+    is on VLLM_PIN except those named in VLLM_IMAGE_EXCEPTIONS.
 
     On 0.34 (Model Runner V2) the legacy `--cudagraph-capture-sizes 1 2 4 8 16 32` resolves
     as written without speculative decoding, but under MTP it captures decode graphs for
@@ -631,17 +643,26 @@ def test_every_vllm_profile_pins_one_image_and_the_right_capture_form():
     import yaml
 
     models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
-    images, problems = set(), []
+    problems = []
+    for name in set(VLLM_IMAGE_EXCEPTIONS) | DEFAULT_CAPTURE_PROFILES:
+        assert name in models, f"{name} is excepted here but not in models.yaml"
     for name, prof in models.items():
         cmd = prof.get("cmd", "")
         if "vllm serve" not in cmd:
             continue
         toks = shlex.split(cmd.replace("\n", " "))
-        images.update(t for t in toks if t.startswith("docker.io/vllm/vllm-openai-rocm:"))
+        images = [t for t in toks if "vllm-openai-rocm" in t]
+        want = VLLM_IMAGE_EXCEPTIONS.get(name, VLLM_PIN)
+        if images != [want]:
+            problems.append(f"{name}: image {images}, expected {want}")
         mtp = "--speculative-config" in toks
         legacy = "--cudagraph-capture-sizes" in toks
         comp = toks[toks.index("--compilation-config") + 1] if "--compilation-config" in toks else None
-        if mtp:
+        if name in DEFAULT_CAPTURE_PROFILES:
+            if legacy or comp is not None:
+                problems.append(f"{name}: has a capture flag now; drop it from "
+                                "DEFAULT_CAPTURE_PROFILES and update its docs")
+        elif mtp:
             if legacy:
                 problems.append(f"{name}: MTP profile still passes --cudagraph-capture-sizes")
             if comp is None:
@@ -652,7 +673,6 @@ def test_every_vllm_profile_pins_one_image_and_the_right_capture_form():
                 problems.append(f"{name}: --compilation-config lacks decode request sizes")
         elif not legacy and comp is None:
             problems.append(f"{name}: no explicit capture sizes (18+ min startup)")
-    assert len(images) == 1, f"vLLM profiles name {len(images)} images: {sorted(images)}"
     assert not problems, "; ".join(problems)
 
 
@@ -800,6 +820,82 @@ def test_qwen4_profile_takes_images():
     assert limit == {"image": 8, "video": 0}
     assert "--language-model-only" not in toks
     assert "--mm-processor-kwargs" not in toks
+
+
+GLIMMER = "glimmer-1.5-30b"
+GLIMMER_PATCH = "config/patches/vllm-v0.36.0-glimmer15/patched"
+SITE_PACKAGES_314 = "/usr/local/lib/python3.14/dist-packages"  # the v0.36.0 image
+
+
+def _profile_tokens():
+    import shlex
+    import yaml
+
+    models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())["models"]
+    return {n: shlex.split(p.get("cmd", "").replace("\n", " ")) for n, p in models.items()}
+
+
+def _mounts(toks):
+    return [b for a, b in zip(toks, toks[1:]) if a == "-v"]
+
+
+def test_glimmer_backport_mounts_all_three_files_on_exactly_one_profile():
+    """vllm#75696 on v0.36.0: three files, all or none, each over the same relative path
+    under the image's Python 3.14 site-packages. A mount left on v0.34.0's 3.12 path would
+    shadow nothing and fail silently."""
+    want = sorted(str(p.relative_to(REPO / GLIMMER_PATCH))
+                  for p in (REPO / GLIMMER_PATCH).rglob("*.py"))
+    assert want == ["vllm/model_executor/models/muse_glimmer.py",
+                    "vllm/reasoning/muse_reasoning_parser.py",
+                    "vllm/tool_parsers/muse_glimmer_tool_parser.py"]
+    profiles = _profile_tokens()
+    assert [n for n, t in profiles.items() if any(GLIMMER_PATCH in m for m in _mounts(t))] == [GLIMMER]
+    got = sorted(m for m in _mounts(profiles[GLIMMER]) if "/config/patches/" in m)
+    assert got == [f"__LLMSTACK_DIR__/{GLIMMER_PATCH}/{r}:{SITE_PACKAGES_314}/{r}:ro" for r in want]
+
+
+def test_glimmer_carries_no_v034_patch_or_python312_path():
+    """The KV margin patch replaces a v0.34.0 module; on v0.36.0 it would revert newer code."""
+    cmd = " ".join(_profile_tokens()[GLIMMER])
+    assert "extensible_kv_cache.py" not in cmd
+    assert "vllm-v0.34.0" not in cmd
+    assert "python3.12" not in cmd
+
+
+def test_glimmer_compile_caches_are_not_shared_with_v034_profiles():
+    """Different vLLM and Python versions, so separate cache dirs, both gitignored."""
+    new = ["__LLMSTACK_DIR__/.triton-cache-0.36:/root/.triton/cache",
+           "__LLMSTACK_DIR__/.vllm-cache-0.36:/root/.cache/vllm"]
+    for name, toks in _profile_tokens().items():
+        if "vllm" not in toks:
+            continue
+        caches = sorted(m for m in _mounts(toks) if "-cache" in m.split(":")[0])
+        old = ["__LLMSTACK_DIR__/.triton-cache:/root/.triton/cache",
+               "__LLMSTACK_DIR__/.vllm-cache:/root/.cache/vllm"]
+        assert caches == (new if name == GLIMMER else old), name
+    ignored = (REPO / ".gitignore").read_text().splitlines()
+    assert ".vllm-cache-0.36" in ignored and ".triton-cache-0.36" in ignored
+
+
+def test_glimmer_ships_the_measured_drafter_schedule_and_image_limit():
+    import json
+
+    toks = _profile_tokens()[GLIMMER]
+
+    def arg(flag):
+        assert toks.count(flag) == 1, flag
+        return toks[toks.index(flag) + 1]
+
+    assert json.loads(arg("--speculative-config")) == {
+        "method": "dflash",
+        "model": "/models/Muse-Glimmer-1.5-30B-assistant",
+        "num_speculative_tokens": 15,
+        "num_speculative_tokens_per_batch_size": [[1, 3, 15], [4, 9, 7], [10, 32, 3]],
+    }
+    # The schedule ends at 32 running requests, so the sequence cap must match it.
+    assert arg("--max-num-seqs") == "32"
+    assert json.loads(arg("--limit-mm-per-prompt")) == {"image": 8, "video": 0}
+    assert "--language-model-only" not in toks
 
 
 def test_configure_substitutes_the_patch_mount_placeholder():
