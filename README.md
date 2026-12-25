@@ -18,7 +18,7 @@ Before cloning, confirm these are in place:
 - **GPU device group membership** — your user must be in the `render` (and optionally `video`) group: `groups | grep render`. If not: `sudo usermod -aG render,video $USER` then log out and back in.
 - **Models on disk** — the config expects models at `/mnt/models/llm/`. Adjust the `-v` mount paths in `config/models.yaml` if yours are elsewhere.
 
-The vLLM container image (`docker.io/vllm/vllm-openai-rocm:v0.34.0`) is large (tens of GB) and will be pulled automatically on first `llmctl swap`. Make sure you have the disk space and a reasonable connection before starting.
+The vLLM container image (`docker.io/vllm/vllm-openai-rocm:v0.34.0`) is large (tens of GB) and will be pulled automatically on first `llmctl swap`. `glimmer-1.5-30b` uses a second one, `docker.io/vllm/vllm-openai-rocm:v0.36.0`. Make sure you have the disk space and a reasonable connection before starting.
 
 ---
 
@@ -431,7 +431,7 @@ The containers and config in this repo are built for the **AMD Radeon AI PRO R97
 
 | Backend | Requirement | Notes |
 |---------|-------------|-------|
-| **vLLM** | ROCm-compatible AMD GPU | Container image is `vllm/vllm-openai-rocm:v0.34.0` (ROCm 10.0 userspace). Other AMD cards need `HSA_OVERRIDE_GFX_VERSION` set appropriately. NVIDIA requires a CUDA build of vLLM instead. |
+| **vLLM** | ROCm-compatible AMD GPU | Container image is `vllm/vllm-openai-rocm:v0.34.0` (ROCm 10.0 userspace), or `v0.36.0` for `glimmer-1.5-30b`. Other AMD cards need `HSA_OVERRIDE_GFX_VERSION` set appropriately. NVIDIA requires a CUDA build of vLLM instead. |
 | **llama-server (Vulkan)** | Any Vulkan-capable GPU | Works on AMD, NVIDIA, and Intel out of the box. No code changes needed — just point the `-m` path at your GGUF. |
 | **llama-swap** | None | CPU-only router; hardware-agnostic. |
 | **GPU monitoring** | AMD with `rocm-smi` | `llmpanel` displays `rocm-smi unavailable` gracefully on other platforms. |
