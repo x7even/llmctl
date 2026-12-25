@@ -55,9 +55,9 @@ curl http://localhost:8080/v1/chat/completions \
 llmpanel
 ```
 
-> **First-boot note:** vLLM compiles Inductor kernels and calibrates the FP8 KV cache
-> on cold start — this is a one-time 18–20 min process. Compiled artifacts are cached in
-> `.vllm-cache/` and `.triton-cache/`. Subsequent starts take ~2–3 min.
+> **First-boot note:** the first start of a vLLM profile is a cold compile: 171–217 s measured
+> on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, and warm
+> starts took 70–147 s.
 
 ---
 
@@ -74,8 +74,10 @@ llmpanel
 > **`:8080` is llmproxy, not llama-swap.** `llmctl up` puts `bin/llmproxy` in front of the
 > router, so every client gets its fixes (tool-call SSE names for `@ai-sdk` clients such as
 > OpenCode, and trimming of excess images) with no config change. llama-swap itself listens
-> on `127.0.0.1:8081`. `LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout. See
-> `docs/workarounds.md`.
+> on `127.0.0.1:8081`. `LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout. This layout
+> has been tested only against stand-in servers, not yet against the real llama-swap. Image trimming
+> drops the oldest images in batches (`LLMPROXY_IMAGE_TRIM_STEP`; off with
+> `LLMPROXY_TRIM_IMAGES=0`). See `docs/workarounds.md`.
 
 ---
 
@@ -88,6 +90,7 @@ llmpanel
 | `qwen3.8-27b-fast` | vLLM TP=4 + MTP | ~31 GB + KV | 131K | Thinking off by default — quick answers, bulk work |
 | `qwen3.8-flash-next` | llama-server Vulkan | ~81 GB | 262K (2 slots) | Qwen3.8-Flash-Next 125B (6B active), UD-IQ4_XS GGUF; single-user — throughput plateaus early, so for concurrent agents use `qwen3.8-flash-next-vllm` |
 | `qwen3.8-flash-next-vllm` | vLLM TP=4 + EP (v0.34.0) | ~19 GB/GPU + ~48 GB pinned host RAM (~96 GB host RAM) | 262K | Same model, W4A16 INT4. Decode scales with concurrency and stays flat all the way out to its full 262K window — the one profile here whose speed barely cares how deep the prompt is. Defaults to medium reasoning effort. Exclusive VRAM; needs all 4 GPUs |
+| `qwen3.8-flash-next-vllm-text` | vLLM TP=4 + EP (v0.34.0) | as above | 262K | The same profile without image input, for pure-text fleets. Exclusive VRAM; needs all 4 GPUs |
 | `qwen4-35b-code` | vLLM TP=4 + EP + MTP (v0.34.0 + backport) | ~27 GB/GPU + ~42 GB pinned host RAM (~96 GB host RAM) | 1M | Qwen4-35B-A3B FP8 (MoE, ~3B active), thinking on (model default `high`). Its decode rate barely moves with depth, and the native 1,048,576-token window fits in the KV pool. Takes images (8 per prompt; speed with the vision tower loaded is unmeasured). Batches worse than `qwen3.6-35b-code` on short prompts. Runs through a Python-only backport mounted over the v0.34.0 image. Exclusive VRAM; needs all 4 GPUs |
 | `qwen3.6-27b-code` | vLLM TP=4 + MTP | ~31 GB + KV | 131K | Previous-generation dense 27B (FP8) — MTP + thinking; fast on short prompts |
 | `qwen3.6-35b-code` | vLLM TP=4 + MTP | ~35 GB | 131K | Previous generation (MoE, 3B active) — MTP + thinking |
@@ -98,10 +101,9 @@ llmpanel
 | `gemma4-26b-q8` | llama-server Vulkan | ~32 GB | 32K | Vision-capable; co-loadable |
 | `gemma4-12b-q4` | llama-server Vulkan | ~13 GB | 32K | Lightest vision option; co-loadable with any profile |
 
-Older Qwen profiles (3.6-35B 32K/64K/512K/AWQ/GGUF, Qwen3-Coder-30B,
-Note You can customize & add your own model profiles these are just the ones the stack quick ships. Most profiles are tuned for concurrent (agentic) workloads.
-
-`docs/models.md` and the profiles can be restored from git history.
+These are just the profiles the stack ships; you can customize them and add your own. Most are
+tuned for concurrent (agentic) workloads. Older Qwen profiles (3.6-35B 32K/64K/512K/AWQ/GGUF,
+Qwen3-Coder-30B) were removed and can be restored from git history.
 
 **Aliases** (short names that route to the same profile):
 
@@ -112,13 +114,16 @@ Note You can customize & add your own model profiles these are just the ones the
 | `27b-fast`, `qwen3.8-nothink` | `qwen3.8-27b-fast` |
 | `flash-next`, `qwen3.8-flash` | `qwen3.8-flash-next` |
 | `flash-next-vllm` | `qwen3.8-flash-next-vllm` |
+| `flash-next-vllm-text` | `qwen3.8-flash-next-vllm-text` |
 | `qwen4`, `qwen4-35b` | `qwen4-35b-code` |
 | `27b-code`, `qwen3.6-27b` | `qwen3.6-27b-code` |
 | `qwen3.6`, `qwen3.6-35b`, `qwen3.6-35b-fp8` | `qwen3.6-35b-code` |
 | `35b-nomtp` | `qwen3.6-35b-128k-nomtp` |
 | `qwen3.6-fast`, `qwen3.6-nothin` | `qwen3.6-35b-fast` |
 | `gemma4`, `gemma4-26b`, `gemma4-moe`, `gemma4-vision` | `gemma4-26b-q8` |
+| `gemma4-12b`, `gemma4-small`, `gemma4-fast` | `gemma4-12b-q4` |
 | `gemma4-vllm`, `gemma4-concurrent` | `gemma4-26b-a4b` |
+| `gemma4-fp8`, `gemma4-fast-vllm` | `gemma4-26b-fp8` |
 
 See `docs/models.md` for benchmark data, architecture details, and tuning notes. Fewer than four GPUs: see `docs/gpu-counts.md`.
 
@@ -405,7 +410,7 @@ Clients  ──►  llmproxy 0.0.0.0:8080  ──►  llama-swap 127.0.0.1:8081 
 |---------|-----|
 | Container exits immediately with `invalid argument` | Run `scripts/configure` — `models.yaml` still has `__LLMSTACK_DIR__` placeholders. podman rejects them as invalid volume source paths. |
 | `llmctl up` hangs | Check `~/.local/share/llmstack/llama-swap.log` |
-| `llmctl swap` times out | First vLLM boot compiles Inductor kernels — up to 20 min; check `llmctl logs <profile>`. Subsequent starts are ~2–3 min (cached). |
+| `llmctl swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (171–217 s measured), so something is wrong; check `llmctl logs <profile>`. |
 | Log shows `exit status 125` | The container failed to start before running. Most likely cause: `/dev/kfd` doesn't exist (ROCm not installed). Run `ls /dev/kfd` — if missing, see [Prerequisites](#prerequisites). Also check `podman images` to confirm the image was pulled. |
 | vLLM fails to start | `llmctl logs <profile>`; confirm image exists with `podman images` |
 | GGUF model not found | Verify path in `config/models.yaml` matches `/mnt/models/llm/...` |
@@ -433,7 +438,7 @@ The containers and config in this repo are built for the **AMD Radeon AI PRO R97
 
 1. **Replaces `__LLMSTACK_DIR__`** — `config/models.yaml` ships with this literal placeholder in all volume mount paths. llama-swap executes container commands without a shell, so environment variables like `$HOME` aren't expanded at runtime. `configure` substitutes the placeholder with the absolute path to your repo clone.
 
-2. **Patches GPU count** — auto-detected from sysfs VRAM size (with `rocm-smi` as fallback), or set with `--gpu-count`. What each profile needs is declared in its own `metadata: requires:` block in `config/models.yaml` (`gpus: [2, 4]` for vLLM, `min_gpus: 3` for llama-server, optional `host_ram_gib`; schema in `config/CLAUDE.md`), and `configure` reads it from there.
+2. **Patches GPU count** — auto-detected from sysfs VRAM size (with `rocm-smi` as fallback), or set with `--gpu-count`. What each profile needs is declared in its own `metadata: requires:` block in `config/models.yaml` (`gpus: [2, 4]` for vLLM, `min_gpus: 2` for llama-server, optional `host_ram_gib`; schema in `config/CLAUDE.md`), and `configure` reads it from there.
 
 3. **Hides profiles this machine cannot run** — see [VRAM limits](#configuration-required-after-cloning) below.
 
@@ -452,7 +457,7 @@ What it adjusts in `config/models.yaml`:
 | `--tensor-split` (llama-server) | Set to `1,1,...` matching GPU count (`1` for a single GPU) |
 | `--enable-expert-parallel` | Never changed by `configure` |
 
-**VRAM limits** — `qwen3.8-flash-next` (~81 GB) won't fit on fewer than 3 GPUs, and `qwen3.8-flash-next-vllm` and `qwen4-35b-code` need all 4. The script reports profiles below their minimum GPU count (or host RAM) as `SKIP`. Their `cmd` stays untouched, but they get an auto-managed `unlisted: true  # llmstack:auto - needs gpus [4], detected 2` line, so llama-swap hides them from `/v1/models`. `llmctl list` / `pick` / `swap` apply the same `scripts/llmhw.py` verdict (hidden from the lists; `llmctl swap` refuses them with exit 2 unless `--force`, and they will probably fail to start). That verdict comes only from `metadata.requires`; a hand-written `unlisted: true` or `false` does not change it. Re-running `configure` on a machine where the profile is supported removes only those marker lines. A hand-written `unlisted:` line is never touched or duplicated. Per-profile behaviour on 3, 2 and 1 GPUs, with measured numbers: `docs/gpu-counts.md`.
+**VRAM limits** — `qwen3.8-flash-next` (~81 GB) needs at least 2 GPUs (2 work, with no VRAM to spare), and `qwen3.8-flash-next-vllm` and `qwen4-35b-code` need all 4. The script reports profiles below their minimum GPU count (or host RAM) as `SKIP`. Their `cmd` stays untouched, but they get an auto-managed `unlisted: true  # llmstack:auto - needs gpus [4], detected 2` line, so llama-swap hides them from `/v1/models`. `llmctl list` / `pick` / `swap` apply the same `scripts/llmhw.py` verdict (hidden from the lists; `llmctl swap` refuses them with exit 2 unless `--force`, and they will probably fail to start). That verdict comes only from `metadata.requires`; a hand-written `unlisted: true` or `false` does not change it. Re-running `configure` on a machine where the profile is supported removes only those marker lines. A hand-written `unlisted:` line is never touched or duplicated. Per-profile behaviour on 3, 2 and 1 GPUs, with measured numbers: `docs/gpu-counts.md`.
 
 ---
 
@@ -461,7 +466,7 @@ What it adjusts in `config/models.yaml`:
 ```
 bin/llmctl               CLI lifecycle manager (Python)
 bin/llmpanel             Terminal control panel binary (Go, built from tui/)
-bin/llmproxy             Streaming shim for @ai-sdk tool-call bug (Python)
+bin/llmproxy             Front proxy on :8080: tool-call SSE fix, image trimming (Python)
 config/models.yaml       Model profiles — edit here to add/change models
 config/templates/        Custom Jinja chat templates (e.g. no-think variant)
 containers/vllm/         vLLM Containerfile

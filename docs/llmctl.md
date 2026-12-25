@@ -64,6 +64,9 @@ router with nothing in front of it.
 llmctl's own calls (`swap`, `unload`, `status`, health waits, `bench`) go to the router
 directly on its internal port, so they work even if the front proxy is down.
 
+**Not yet run against the real llama-swap.** The two-process layout is covered by tests that use
+stand-in servers. If something misbehaves, use the escape hatch.
+
 **Throughput through the proxy is not measured.** The front proxy is a threaded Python
 process that relays every byte. At high concurrency (32+ streams) a benchmark through
 `:8080` may read lower than the router itself delivers, and this has NOT been measured.
@@ -174,10 +177,10 @@ Note:      GPU count overridden (LLMSTACK_GPU_COUNT / --gpu-count); simulation o
 PROFILE                  OK  USES     EST         REASONS
 qwen3.8-27b-code         OK  TP2
 ...
-qwen3.8-flash-next       NO  -        (estimate)  needs min_gpus 3, detected 2
+qwen3.8-flash-next       OK  split 2
 qwen3.8-flash-next-vllm  NO  -                    needs gpus [4], detected 2
 qwen4-35b-code           NO  -                    needs gpus [4], detected 2
-gemma4-26b-q8            OK  split 2  (estimate)
+gemma4-26b-q8            OK  split 2
 ```
 
 - `USES` is what `scripts/configure` would pick: `TP<n>` (vLLM tensor-parallel size, the
@@ -230,11 +233,11 @@ allowed.
 
 - Sends a warm-up chat completion request (max_tokens=1) which causes
   llama-swap to start the backend container
-- Blocks until the container is healthy and responds (up to 5 min timeout — adequate for warm starts)
-- **First boot** on a new machine: vLLM compiles Inductor kernels (~14 min) then captures
-  CUDA graphs (~13 s). Total ~18–20 min. Run `llmctl logs <profile>` to watch progress and
-  wait for "Application startup complete." Subsequent starts use the cached compilation
-  (`.vllm-cache/`) and take ~2–3 min.
+- Blocks until the container is healthy and responds (2100 s timeout, a ceiling rather than the
+  expected wait)
+- **First boot** on a new machine is a cold compile: 171–217 s measured on v0.34.0. Run
+  `llmctl logs <profile>` to watch progress and wait for "Application startup complete."
+  Later starts use the cached compilation (`.vllm-cache/`) and took 70–147 s.
 - GGUF cold start: ~5 s (35B) or 90–180 s (122B, first disk read)
 
 **Aliases work:** `llmctl swap qwen3.8` is equivalent to
@@ -385,8 +388,8 @@ this applies on `:8080` too. Opt out with `LLMPROXY_TRIM_IMAGES=0` in the enviro
 Images are dropped in batches of `S` (default `max(1, L // 2)` for a limit `L`; override with
 `LLMPROXY_IMAGE_TRIM_STEP`, and `1` restores keep-exactly-`L`), so a trimmed request keeps
 between `L - S + 1` and `L` images. Batching keeps the early prompt unchanged for `S - 1` of
-every `S` turns that add an image, so vLLM's prefix cache still hits on deep conversations
-instead of re-prefilling for minutes.
+every `S` turns that add an image. That is meant to let vLLM's prefix cache keep hitting on deep
+conversations instead of re-prefilling for minutes. The effect on cache hits has not been measured.
 
 See `docs/workarounds.md` for full context and removal instructions.
 
@@ -465,7 +468,7 @@ it.
 | Symptom | Action |
 |---------|--------|
 | `up` hangs past 10 s | Check `llama-swap.log`; confirm GPUs are free (`rocm-smi`) |
-| `swap` times out | First vLLM boot takes 18–20 min; run `llmctl logs <profile>` and wait manually. Subsequent starts are ~2–3 min. |
+| `swap` times out | The limit is 2100 s, far above a cold first start on v0.34.0 (171–217 s measured); run `llmctl logs <profile>` to see what is stuck. |
 | `swap` exits 2 "does not meet its hardware requirements" | The profile's `metadata.requires` is not met (`llmctl hw` shows why). Unset `LLMSTACK_GPU_COUNT` if you set it for a simulation; use `--force` only to knowingly override |
 | A profile is missing from `list` | Hidden for this hardware; `llmctl list --all` shows it with the reason |
 | `swap` returns no response | `llmctl logs <profile>` to see backend errors |

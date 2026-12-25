@@ -71,6 +71,9 @@ disconnect closed through to the upstream. The SSE rewrite applies only to
 `POST .../chat/completions`; llama-swap's own streams pass through byte for byte. If it
 cannot reach llama-swap it answers `502` with `{"error": {"type": "llmproxy_error", ...}}`.
 
+**The front-proxy layout has not been run against the real llama-swap.** Its tests use stand-in
+servers. The way back is `LLMSTACK_NO_PROXY=1 llmctl up`, after `llmctl down`.
+
 **Throughput through it is not measured.** It is a threaded Python process relaying every
 byte; at 32+ concurrent streams a benchmark through `:8080` may read lower than the router
 delivers. Benchmarks meant to be comparable with `bench/baselines/` should target the router
@@ -136,7 +139,8 @@ note on every turn that adds an image. That changes the prompt early in the hist
 time, the prefix cache misses from that point on, and a deep conversation re-prefills
 everything after it: on a ~500K-token chat that is 6-7 minutes of silence, long enough for
 the client to time out. Batched, the dropped set changes once every `S` new images, so
-`S - 1` of every `S` such turns reuse the cached prefix. The rule is stateless (the same
+`S - 1` of every `S` such turns should be able to reuse the cached prefix. That is the design
+intent: the effect on prefix-cache hits has not been measured. The rule is stateless (the same
 request always trims the same way) and the note text depends only on `L`, so the note never
 breaks the cache by itself.
 
@@ -146,6 +150,7 @@ breaks the cache by itself.
   above `L - 1` are clamped to `L - 1` when `L > 1`; an invalid value or one below 1 falls
   back to the default. `LLMPROXY_IMAGE_TRIM_STEP=1` restores the old keep-exactly-`L`
   behaviour. With `L = 1` every step keeps exactly one image.
+
 Message order and every other part are left alone. The proxy logs one line per trimmed
 request to its log (`llmproxy-front.log` for the front proxy, `llmproxy.log` for the
 `:9000` shim), with the model, `had`, `kept`, `limit` and `step`, and adds the response

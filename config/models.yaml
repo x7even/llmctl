@@ -657,9 +657,8 @@ models:
   #          profile above but TP4 + expert-parallel instead of layer-split, so
   #          decode scales with concurrency (conc=8: ~150-185 tok/s aggregate vs ~34
   #          for llama-server at 4 streams). Single-stream is on par (~55 tok/s vs ~50).
-  # Image:   NIGHTLY, pinned by commit. Arch `Qwen4Exp` landed in vLLM after
-  #          v0.29 and v0.31.0 rejects the compressed-tensors PLE table; move to
-  #          a tagged release once one ships with the same support.
+  # Image:   v0.34.0, like every other vLLM profile. Until 2026-11 it needed a nightly pin:
+  #          v0.31.0 rejects the compressed-tensors PLE table.
   # Weights: 121 GB (116 GiB) checkpoint. Per card (31.86 GiB): weights 18.79, graphs 0.72,
   #          KV 6.91, ~3 spare. The FP8 PLE (n-gram embedding) table,
   #          47.7 GiB, is CPU-offloaded into pinned host RAM (~48 GiB total; measured 16-21 GiB

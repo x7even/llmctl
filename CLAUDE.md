@@ -47,6 +47,13 @@ side/canary llama-swaps on another port** (`bench/run_comparison.py` defaults to
 llmctl's own calls (`swap`, `unload`, `status`, `bench`) go to the router directly. If the front
 proxy fails to start, `llmctl up` stops llama-swap again and exits 1.
 
+**This layout has not been run against the real llama-swap yet**; the tests use stand-in servers.
+
+The proxy also trims chat requests that carry more images than the profile's `cmd` allows. It drops
+the oldest in batches of `LLMPROXY_IMAGE_TRIM_STEP` (default: half the limit) so that the early
+prompt changes less often. The effect on prefix-cache hits is unmeasured. Off with
+`LLMPROXY_TRIM_IMAGES=0`. Details: `docs/workarounds.md`.
+
 **Benchmarks through `:8080` pass through a Python proxy, and its cost at high concurrency has
 NOT been measured.** For figures comparable with `bench/baselines/`, target the router:
 `--url http://127.0.0.1:8081/v1/chat/completions` (`:8080` under `LLMSTACK_NO_PROXY=1`).
@@ -140,7 +147,7 @@ vllm serve /models/...
 #    +2% at conc=4 (docs/upgrade-plan-2026-11.md, Phase 1 A5):
 --compilation-config '{"prefill_cudagraph_capture_token_sizes":[1,2,4,8,16,32],"decode_cudagraph_capture_request_sizes":[1,2,4,8,16,32]}'
 
-# 3. Persistent cache volumes — without these, torch.compile re-runs every start (~14 min)
+# 3. Persistent cache volumes — without these, torch.compile re-runs every start
 -v __LLMSTACK_DIR__/.vllm-cache:/root/.cache/vllm
 -v __LLMSTACK_DIR__/.triton-cache:/root/.triton/cache
 ```
@@ -745,13 +752,14 @@ Full data across all prompt sizes: `bench/CLAUDE.md` and `bench/baselines/`.
 
 ```
 bin/llmctl           Python CLI — lifecycle, model switching, log tailing
-bin/llmproxy         Python SSE shim — fixes vLLM null tool-call names for @ai-sdk
+bin/llmproxy         Python front proxy on :8080 — fixes vLLM null tool-call names for @ai-sdk, trims excess images
 bin/llmpanel         TUI binary built by `cd tui && make build` (gitignored, never commit)
 config/models.yaml   Single source of truth for all model profiles
 config/templates/    Custom Jinja chat templates
 config/patches/vllm-v0.34.0/  KV margin patch (bind-mounted on three profiles) + its diffs against 0.34.0
 config/patches/vllm-v0.34.0-qwen4moe/  Qwen4-35B backport of vllm#71659 (16 files, bind-mounted on qwen4-35b-code only)
 docs/qwen4-35b-bringup.md      Qwen4-35B-A3B: backport, canary arms, live validation of the shipped profile
+docs/qwen4-35b-scaling.md      Why Qwen4 decode batches badly: one profiled spawn, partial
 tui/                 Go source for llmpanel (Bubbletea)
 bench/               Benchmark scripts + saved baselines
 tests/smoke.sh       Integration smoke test (both backends)
@@ -762,7 +770,7 @@ docs/models.md       Full benchmark data + per-profile architecture notes
 docs/benchmark-results-full.md  Every measured cell (prefill+decode+concurrency) with steady-state distributions; generated, do not hand-edit
 docs/gpu-counts.md   Running with fewer than 4 GPUs (valid TP sizes, per-profile limits, auto-fit)
 docs/llmctl.md       Full CLI reference
-docs/workarounds.md  Active bugs + workarounds (vLLM SSE null name)
+docs/workarounds.md  Active bugs + workarounds (vLLM SSE null name, image trimming)
 docs/flash-next-half-speed.md  Half-speed Flash-Next starts: cause (full page cache) and the llm-prestart guard
 docs/rdna4-decode-bands.md     gfx1201 bimodal decode bands: detection with llmband, ratios, ruled-out list
 docs/rdna4-long-context.md     Why decode collapses at depth on gfx1201 and the TRITON_ATTN fix (four query_len gates)

@@ -135,7 +135,7 @@ list either way; never omit the flag.
 -v __LLMSTACK_DIR__/.triton-cache:/root/.triton/cache
 ```
 
-These cache the Inductor torch.compile output (~14 min per TP rank on first boot).
+These cache the Inductor torch.compile output (~14 min per TP rank on first boot before vLLM 0.26).
 Without the mounts, every restart re-compiles from scratch.
 The cache dirs are gitignored but must physically exist on the host before first use:
 ```bash

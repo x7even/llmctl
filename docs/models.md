@@ -43,22 +43,15 @@ prefix results in `vllm serve serve /models/...` which fails.
 
 ### vLLM cold start time
 
-First boot per machine compiles Inductor kernels and calibrates FP8 KV cache:
-
-| Phase | Time | Cached? |
-|---|---|---|
-| Inductor torch.compile (4 TP ranks) | ~14 min | Yes — `.vllm-cache/torch_compile_cache/` |
-| CUDA graph capture (6 batch sizes) | ~13 s | No — re-runs each start |
-| **Total first boot** | **~18–20 min** | |
-| **Total subsequent boots** | **~2–3 min** | |
+Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 171–217 s, and warm starts take
+70–147 s. The 18–20 min first boots in older notes are from vLLM ≤0.25.
 
 The compilation cache is mounted via `-v .vllm-cache:/root/.cache/vllm` and
 `-v .triton-cache:/root/.triton/cache`. After the first start these directories
-are populated and subsequent starts skip the Inductor compilation entirely.
+are populated and subsequent starts skip the Inductor compilation.
 
-`healthCheckTimeout` is set to 1200 s — sufficient for warm starts and the ~800 s FP8
-KV calibration that runs on every cold start. On a fresh machine (empty cache), manually
-run `llmctl logs <profile>` and wait for "Application startup complete." before the first use.
+`healthCheckTimeout` and the `llmctl swap` timeout are both 2100 s. That is a ceiling, not the
+expected wait. Run `llmctl logs <profile>` and wait for "Application startup complete."
 
 ---
 
@@ -121,7 +114,7 @@ output quality matters more than raw latency.
   exposes it in the response's reasoning field. Thinking is ON by default (Qwen3.6 native).
   **Field name changed in vLLM 0.24.0:** responses now carry `message.reasoning`
   (streaming: `delta.reasoning`); vLLM ≤0.22.x used `message.reasoning_content`.
-  Clients parsing the old field silently get nothing — check both, prefer the new name.
+  Clients parsing the old field silently get nothing. v0.34.0 returns only `reasoning`.
 - `--enable-prefix-caching` — caches common prompt prefixes across requests.
   Agentic workflows with shared system prompts see 2–3× effective throughput gain.
 - `--cudagraph-capture-sizes 1 2 4 8 16 32` — explicit graph sizes instead of
@@ -654,9 +647,14 @@ the host-RAM footprint is a little smaller. Against `qwen3.6-35b-code` it gets t
 a flat depth curve. The 35B-code is capped at 131K and its own rate falls from 167 at 2K to 140
 at 130K.
 
-**Open question: why it batches so much worse than `qwen3.6-35b-code`.** Both models have about
-3B active parameters. Even so, `qwen3.6-35b-code` pulls away as concurrency rises: 79% of its rate serial, 56% at conc=8, 49% at conc=16 and 38% at conc=32 (live spawn B against the 35B-code's v0.34.0 row, one spawn each). The
-cause has not been established. Candidates, none tested:
+**Why it batches so much worse than `qwen3.6-35b-code`: partly answered.** Both models have about
+3B active parameters. Even so, `qwen3.6-35b-code` pulls away as concurrency rises: 79% of its rate serial, 56% at conc=8, 49% at conc=16 and 38% at conc=32 (live spawn B against the 35B-code's v0.34.0 row, one spawn each). One
+profiled spawn points at a single kernel. The AMD QSA indexer's scorer grows from 1.08 to 30.2 ms per
+step between 1 and 32 streams, about 54% of the growth in kernel time. The likely reason is that its
+grid is sized by `max_model_len` and not by depth; that is inferred from the code. The arms that would
+confirm it were cut by a host crash. Full write-up: `docs/qwen4-35b-scaling.md`.
+
+Other candidates, none tested by changing them:
 
 - the default (MI300X) MoE tile config on 256 experts. The startup log says
   `Using default MoE config ... E=64,N=512,...` for both models, but this one routes over 4x as
@@ -1141,7 +1139,7 @@ historical record, not as a current figure.
 Use this profile when many parallel requests are hitting Gemma 4 simultaneously.
 
 **First boot:** vLLM triggers Inductor/Triton compile on first start (~3–5 min with warm
-`.vllm-cache/`). The `healthCheckTimeout` in models.yaml is set to 1200 s to cover this.
+`.vllm-cache/`). The 2100 s `healthCheckTimeout` in models.yaml covers this.
 Subsequent starts: ~2–3 min.
 
 **Key config notes:**
