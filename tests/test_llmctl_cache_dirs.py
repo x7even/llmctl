@@ -64,7 +64,7 @@ def test_a_differently_named_cache_is_found_by_its_container_path():
     "-v /opt/stack/config/patches/x.py:/usr/lib/x.py:ro",
     "-v /opt/stack/vllm-tuned-configs:/vllm-tuned-configs:ro",
     "-v /mnt/models/llm:/models:ro",
-    "-v /home/other/.vllm-cache:/root/.cache/vllm",             # outside the stack dir
+    "-v /srv/other/.vllm-cache:/root/.cache/vllm",              # outside the stack dir
     "-v /opt/stack-old/.vllm-cache:/root/.cache/vllm",          # shares only a prefix
     "-v /opt/stack/../elsewhere:/root/.cache/vllm",
     "-v /opt/stack:/root/.cache/vllm",                          # the stack dir itself
