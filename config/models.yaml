@@ -873,9 +873,9 @@ models:
   # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3).
   # MTP=2 (live, one spawn) 119.9 / 365.6 / 443.4 / 509.8, acceptance 48.5%. No-MTP wins
   # only at conc=32 (637.9). --compilation-config capture lists as on every MTP profile.
-  # --max-model-len -1 resolves to the native 1,048,576. KV pool: 1,137,196 tokens with the
-  # vision tower loaded, 1,174,359 text-only, one spawn each (the 2026-12-04 text-only
-  # spawns read 1,150,917 and 1,152,061).
+  # --max-model-len -1 resolves to the native 1,048,576. KV pool: 1,140,626 tokens as
+  # shipped (vision tower, 8-image limit), 1,174,359 text-only, one spawn each (the 2026-12-04
+  # text-only spawns read 1,150,917 and 1,152,061; the 4-image canary 1,137,196).
   # No KV margin patch here (one canary spawn, no throughput sweep behind its +6.3% pool).
   # No --default-chat-template-kwargs: the model's own default is reasoning_effort=high;
   # its levels are xhigh/high/low/off (medium and max are rejected with HTTP 400).

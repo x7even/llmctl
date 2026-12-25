@@ -75,9 +75,9 @@ llmpanel
 > router, so every client gets its fixes (tool-call SSE names for `@ai-sdk` clients such as
 > OpenCode, and trimming of excess images) with no config change. llama-swap itself listens
 > on `127.0.0.1:8081`. `LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout. This layout
-> has been tested only against stand-in servers, not yet against the real llama-swap. Image trimming
-> drops the oldest images in batches (`LLMPROXY_IMAGE_TRIM_STEP`; off with
-> `LLMPROXY_TRIM_IMAGES=0`). See `docs/workarounds.md`.
+> was run against the real llama-swap (v235) on 2026-12-25; its throughput cost at high concurrency
+> is unmeasured. Image trimming drops the oldest images in batches (`LLMPROXY_IMAGE_TRIM_STEP`;
+> off with `LLMPROXY_TRIM_IMAGES=0`). See `docs/workarounds.md`.
 
 ---
 

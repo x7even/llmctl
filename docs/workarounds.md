@@ -71,8 +71,21 @@ disconnect closed through to the upstream. The SSE rewrite applies only to
 `POST .../chat/completions`; llama-swap's own streams pass through byte for byte. If it
 cannot reach llama-swap it answers `502` with `{"error": {"type": "llmproxy_error", ...}}`.
 
-**The front-proxy layout has not been run against the real llama-swap.** Its tests use stand-in
-servers. The way back is `LLMSTACK_NO_PROXY=1 llmctl up`, after `llmctl down`.
+**The front-proxy layout was run against the real llama-swap** (v235) on 2026-12-25. The automated
+tests use stand-in servers. What was checked live, through `:8080`:
+
+- `/v1/models` listed all 15 profiles, on loopback and on the LAN address. `/` returned 302;
+  `/ui/`, `/running`, `/health` and `/logs/stream` returned 200.
+- `qwen4-35b-code` loaded in 189 s with a cold compile cache. A non-streaming chat, a streaming
+  chat (first chunk after 1.5 s) and a one-image prompt were all answered correctly.
+- An 11-image conversation, against a limit of 8, returned 200 both streaming and
+  non-streaming. The proxy logged `had=11 kept=7 limit=8 step=4`.
+- `llmctl status` and `llmpanel --status` reported the loaded model and the two processes.
+
+Not checked: llmpanel's interactive TUI through the proxy, and the two unmeasured costs below
+(throughput at high concurrency, and what batched trimming does for prefix-cache hits).
+
+The way back is `LLMSTACK_NO_PROXY=1 llmctl up`, after `llmctl down`.
 
 **Throughput through it is not measured.** It is a threaded Python process relaying every
 byte; at 32+ concurrent streams a benchmark through `:8080` may read lower than the router

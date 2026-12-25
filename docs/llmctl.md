@@ -69,8 +69,8 @@ router with nothing in front of it.
 llmctl's own calls (`swap`, `unload`, `status`, health waits, `bench`) go to the router
 directly on its internal port, so they work even if the front proxy is down.
 
-**Not yet run against the real llama-swap.** The two-process layout is covered by tests that use
-stand-in servers. If something misbehaves, use the escape hatch.
+**Run against the real llama-swap** (v235) on 2026-12-25; `docs/workarounds.md` lists what was
+checked. The automated tests use stand-in servers. If something misbehaves, use the escape hatch.
 
 **Throughput through the proxy is not measured.** The front proxy is a threaded Python
 process that relays every byte. At high concurrency (32+ streams) a benchmark through
