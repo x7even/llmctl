@@ -39,6 +39,7 @@ llmpanel
 Connects to `http://127.0.0.1:8080` by default. Since `llmctl up` puts `bin/llmproxy` on
 `:8080` in front of llama-swap (which moved to `127.0.0.1:8081`), llmpanel's requests pass
 through the proxy unchanged; `--url http://127.0.0.1:8081` talks to llama-swap directly.
+`llmpanel --status` was checked through the proxy on 2026-12-25; the interactive TUI was not.
 The stack must already be running (`llmctl up`).
 
 **Flags:**

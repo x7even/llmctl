@@ -48,9 +48,9 @@ Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 142–217 s, an
 70–147 s. The 18–20 min first boots in older notes are from vLLM ≤0.25.
 
 The compilation cache is mounted via `-v .vllm-cache:/root/.cache/vllm` and
-`-v .triton-cache:/root/.triton/cache`. After the first start these directories
-are populated and subsequent starts skip the Inductor compilation. `glimmer-1.5-30b` uses its own
-`.vllm-cache-0.36` and `.triton-cache-0.36`; create both with `mkdir -p` before its first start.
+`-v .triton-cache:/root/.triton/cache`. `llmctl up` creates the directories.
+After the first start they are populated and subsequent starts skip the Inductor compilation.
+`glimmer-1.5-30b` uses its own pair, `.vllm-cache-0.36` and `.triton-cache-0.36`, created the same way.
 
 `healthCheckTimeout` and the `llmctl swap` timeout are both 2100 s. That is a ceiling, not the
 expected wait. Run `llmctl logs <profile>` and wait for "Application startup complete."
@@ -554,7 +554,7 @@ stays. Files: `bench/results/qwen4-35b-canary-20261204/t7-mtp2/`.
 |---|---|
 | VRAM per GPU | 26,899-26,987 MB (spawn A, out of 32 GB) |
 | Model weights per GPU | 10.74 GiB (canary) |
-| KV pool | Text-only: **1,150,917 tokens**, 1.10x concurrency at the full 1,048,576 window (canary t3 and live spawn A; live spawn B read 1,152,061). With the vision tower loaded: 1,137,196 (one spawn) |
+| KV pool | Text-only: **1,150,917 tokens**, 1.10x concurrency at the full 1,048,576 window (canary t3 and live spawn A; live spawn B read 1,152,061). As shipped, with the vision tower loaded and the 8-image limit: **1,140,626** (one spawn) |
 | Context | 1,048,576 (auto-fit picks the native window) |
 | Pinned host RAM | about 42 GiB (`Shmem` 44,726,336 kB on live spawn A, 44,730,896 kB on spawn B) |
 | Host RAM to plan for | ~96 GB. `llm-prestart` wants 80 GiB free at launch |
@@ -670,11 +670,13 @@ If you tune one, tune it under real inference load. The dense-FP8 tile sweep in 
 **Vision:** image input is on since 2026-12-06, through `--limit-mm-per-prompt '{"image": 8, "video": 0}'`.
 
 - 8 images per prompt is the limit. llmproxy's image trim handles requests over it: it drops the
-  oldest images in batches (`docs/workarounds.md`).
+  oldest images in batches (`docs/workarounds.md`). An 11-image conversation was answered this way
+  on 2026-12-25, with 7 images kept.
 - Verified live with a test image through the router. Before that, canary arm t6 (limit 4) read a
   synthetic image correctly in both thinking modes: shapes, colours and left/right placement.
-- KV pool: 1,137,196 tokens with the vision tower loaded against 1,174,359 text-only, one spawn
-  each. The two text-only spawns of 2026-12-04 read 1,150,917 and 1,152,061.
+- KV pool: 1,140,626 tokens as shipped (vision tower loaded, 8-image limit) against 1,174,359
+  text-only, one spawn each. The 4-image canary read 1,137,196. The two text-only
+  spawns of 2026-12-04 read 1,150,917 and 1,152,061.
 - Throughput with the vision tower loaded was never measured.
 - There is no per-image token cap. One has not been tried on Qwen4.
 - To go back to text only, replace the flag with `--language-model-only`.

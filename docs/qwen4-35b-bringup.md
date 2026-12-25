@@ -20,10 +20,11 @@ at the end. The per-profile notes are in `docs/models.md`.
 
 **Update, 2026-12-06: image input is on.** The profile now has
 `--limit-mm-per-prompt '{"image": 8, "video": 0}'` where it had `--language-model-only`. It was
-verified live with a test image through the router. The KV pool was 1,137,196 tokens with the vision
-tower loaded against 1,174,359 text-only, one spawn each. Throughput with the vision tower loaded was
-never measured, and a per-image token cap has not been tried. Every figure below that is not from arm
-t6 is text-only.
+verified live with a test image through the router. The KV pool is 1,140,626 tokens with the vision
+tower loaded and the 8-image limit (read on 2026-12-25), against 1,174,359 text-only, one spawn each.
+The 1,137,196 in the table below is canary arm t6, with a limit of 4. Throughput with
+the vision tower loaded was never measured, and a per-image token cap has not been tried. Every
+figure below that is not from arm t6 is text-only.
 
 The canary sections below are unchanged. Every canary figure comes from **one spawn per arm**, and
 no canary spawn is band-classified, because `llmband` had no Qwen4 baseline at the time.

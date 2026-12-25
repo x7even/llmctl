@@ -47,7 +47,10 @@ side/canary llama-swaps on another port** (`bench/run_comparison.py` defaults to
 llmctl's own calls (`swap`, `unload`, `status`, `bench`) go to the router directly. If the front
 proxy fails to start, `llmctl up` stops llama-swap again and exits 1.
 
-**This layout has not been run against the real llama-swap yet**; the tests use stand-in servers.
+This layout was run against the real llama-swap (v235) on 2026-12-25: routing on loopback and LAN,
+streaming and non-streaming chat, images and image trimming all worked (`docs/workarounds.md` has the
+list). The automated tests use stand-in servers. llmpanel's interactive TUI has not been checked
+through the proxy; `llmpanel --status` has.
 
 The proxy also trims chat requests that carry more images than the profile's `cmd` allows. It drops
 the oldest in batches of `LLMPROXY_IMAGE_TRIM_STEP` (default: half the limit) so that the early
@@ -119,11 +122,13 @@ from when the model becomes healthy. Even at the new ~2-3 min startup, a TTL bel
 unload the model the moment it becomes healthy. All FP8-35B profiles set `ttl: 0`.
 
 The cache directories `.vllm-cache/` and `.triton-cache/` live in this repo root (gitignored).
-They **must exist on the host** — created automatically by `mkdir -p .vllm-cache .triton-cache`
-and mounted into every vLLM container. Without the mounts, every start is a cold compile.
-`glimmer-1.5-30b` runs on v0.36.0 (Python 3.14, not 3.12) and has its own pair, so run
-`mkdir -p .vllm-cache-0.36 .triton-cache-0.36` before its first start. Nothing else creates them, and
-podman will not start a container whose mount source is missing.
+They **must exist on the host**, or podman refuses to start the container (`statfs ...: no such file
+or directory`) and llama-swap says only "upstream command exited prematurely". `llmctl up` creates
+them: every host directory under the repo that `config/models.yaml` mounts on `/root/.cache/vllm` or
+`/root/.triton/cache`, whatever it is called. After adding a cache directory, re-run `llmctl up`. A
+hand-run `podman run` needs them made first. Without the mounts, every start is a cold compile.
+`glimmer-1.5-30b` runs on v0.36.0 (Python 3.14, not 3.12) and has its own pair, `.vllm-cache-0.36` and
+`.triton-cache-0.36`, which `llmctl up` creates the same way.
 
 To watch startup progress: `llmctl logs <profile>` — wait for "Application startup complete."
 `healthCheckTimeout` in models.yaml is 2100 s, a ceiling for slow or cold first boots, not the expected wait.
@@ -365,7 +370,7 @@ See `tui/CLAUDE.md` for architecture and coding conventions.
 | `qwen3.8-flash-next` | llama-server (Vulkan) | ~81 GB | 6B (MoE, 125B) | UD-IQ4_XS GGUF, custom llama.cpp fork; single-user |
 | `qwen3.8-flash-next-vllm` | vLLM TP4+EP (v0.34.0; was a nightly pin) | ~19 GB/GPU + ~48 GB pinned PLE in host RAM (~96 GB host RAM recommended) | 6B (MoE, 125B) | W4A16 INT4 + FP8 PLE; **vision on** (images capped at 4,096 tokens, 4 per prompt); 262K ctx, **medium effort by default** (xhigh runs away); 55.5 tok/s serial (**intermittent single-stream latency tail, cause not established** -- see `docs/models.md`), 204 @ conc=8, 251 @ conc=16, 460 @ conc=32, flat ~55 out to 258K; gained `GPU_MAX_HW_QUEUES=1` on 2026-10-19 (worth 1.66x on long generations; at `medium-256` it moved conc=8 only, from 140.1-181.5 to 204.1/204.3, and conc=16/32 are inside the unflagged spread); needs `--ulimit memlock=-1:-1` and all 4 GPUs; exclusive VRAM. **v0.34: 60.8 serial, 245 @ conc=8, 462 @ conc=32, 61.7 at 130K; KV pool ~553K tokens with the KV margin patch (~394K stock same day; 589,824 on the nightly)** |
 | `qwen3.8-flash-next-vllm-text` | vLLM TP4+EP (v0.34.0) | as above | 6B (MoE, 125B) | Same profile with the vision tower off (`--language-model-only`, as shipped before 2026-11-20); for pure-text fleets, where the vision canary measured text ~4.5% faster at conc=8 and ~11% at conc=16 (one spawn pair). Alias `flash-next-vllm-text`; exclusive VRAM with the vision profile, so switching is a full respawn |
-| `qwen4-35b-code` ✓ | vLLM TP4+EP + MTP=1 (v0.34.0 + Qwen4 backport) | ~27 GB/GPU + ~42 GB pinned PLE in host RAM (~96 GB host RAM) | 3B (MoE, 35B) | Qwen4-35B-A3B FP8, thinking on (model default `high`; levels xhigh/high/low/off, `medium` is a 400). **1M context; KV pool 1,137,196 tokens with the vision tower loaded, 1,174,359 text-only (one spawn each).** **Image input on**, 8 per prompt, no per-image token cap; throughput with the vision tower loaded was never measured. Text-only live spawn B: 119.4 serial, 378 @ conc=8, 587 @ conc=32. Flat with depth: 123 tok/s at 519K, 120 at 130K. Needle 10/10 to 1.04M. Batches far worse than `qwen3.6-35b-code` (38% of it at conc=32; partly explained, one profiled spawn: `docs/qwen4-35b-scaling.md`). MTP=1, not the card's 3: on 0.34 both 3 and 2 are slower (2 is 13% behind at conc=32, one spawn). Exclusive VRAM; `llm-prestart` in front. `docs/models.md`, `docs/qwen4-35b-bringup.md` |
+| `qwen4-35b-code` ✓ | vLLM TP4+EP + MTP=1 (v0.34.0 + Qwen4 backport) | ~27 GB/GPU + ~42 GB pinned PLE in host RAM (~96 GB host RAM) | 3B (MoE, 35B) | Qwen4-35B-A3B FP8, thinking on (model default `high`; levels xhigh/high/low/off, `medium` is a 400). **1M context; KV pool 1,140,626 tokens as shipped (vision tower loaded, 8-image limit), 1,174,359 text-only (one spawn each).** **Image input on**, 8 per prompt, no per-image token cap; throughput with the vision tower loaded was never measured. Text-only live spawn B: 119.4 serial, 378 @ conc=8, 587 @ conc=32. Flat with depth: 123 tok/s at 519K, 120 at 130K. Needle 10/10 to 1.04M. Batches far worse than `qwen3.6-35b-code` (38% of it at conc=32; partly explained, one profiled spawn: `docs/qwen4-35b-scaling.md`). MTP=1, not the card's 3: on 0.34 both 3 and 2 are slower (2 is 13% behind at conc=32, one spawn). Exclusive VRAM; `llm-prestart` in front. `docs/models.md`, `docs/qwen4-35b-bringup.md` |
 | `glimmer-1.5-30b` | vLLM TP4 + DFlash drafter (v0.36.0 + Glimmer 1.5 backport) | 0.90 of all 4 GPUs (56 GiB weights + 5.2 GiB drafter) | 30B (dense) | Muse Glimmer 1.5 BF16, thinking on (model default `xhigh`; levels low/medium/high/xhigh). Context auto-fits to 992,000; KV pool 992,119 tokens. **Image input on**, 8 per prompt. 93 tok/s @ conc=1, 387 @ conc=8, 904 @ conc=32 (ad-hoc script, 1,024-token outputs, one run each: **not comparable with the `medium-256` figures in this table**). Smoke-checked only: the repo benchmark, code quality and long-context retrieval are untested, and it has not been started through llama-swap. Exclusive VRAM. `docs/glimmer-1.5-bringup.md` |
 | `qwen3.6-27b-code` ✓ | vLLM + MTP | ~31 GB + KV | 27B (dense) | Previous-gen dense 27B, restored 2026-10-19; 131K ctx; matches `qwen3.8-27b-code` at `medium-256`, 6-9% behind it at depth |
 | `qwen3.6-35b-code` | vLLM + MTP | ~35 GB | 3B (MoE) | Previous gen, MTP + thinking. **v0.34: 150.2 serial, 1563 @ conc=32, 140.4 at 130K** (was 7.3 on v0.26); **KV pool 1,217,331 tokens with the KV margin patch (1,088,989 stock; one spawn each)** |

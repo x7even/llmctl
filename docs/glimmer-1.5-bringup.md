@@ -35,8 +35,8 @@ This does not move the pin for the other profiles. None of them has been tried o
 ## Before the first start
 
 The profile has its own compile caches, because the v0.34.0 profiles run a different vLLM and a
-different Python (3.12 against 3.14). Nothing creates the directories for you, and podman refuses to
-start a container whose mount source is missing:
+different Python (3.12 against 3.14). `llmctl up` creates them. A direct `podman run` does not go
+through it, and podman refuses to start a container whose mount source is missing, so make them first:
 
 ```bash
 mkdir -p .vllm-cache-0.36 .triton-cache-0.36    # in the repo root

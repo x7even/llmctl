@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B (`qwen4_moe`) on vLLM v0.34.0: Python-only backport of vllm-project/vllm#71659
 
-This is a canary-only backport. No profile in `config/models.yaml` mounts it. It is the
-Python glue from upstream PR #71659 that lets the pinned image
+The `qwen4-35b-code` profile in `config/models.yaml` mounts this backport; no other profile does.
+It is the Python glue from upstream PR #71659 that lets the pinned image
 `docker.io/vllm/vllm-openai-rocm:v0.34.0` load `Qwen4MoeForConditionalGeneration`
 checkpoints. Nothing compiled is changed, and no image was pulled.
 

@@ -5,7 +5,8 @@ Usage:
   llmctl up                start llama-swap on 127.0.0.1:8081 and the front proxy
                            (llmproxy) on 0.0.0.0:8080 in front of it (downloads
                            llama-swap if needed). LLMSTACK_NO_PROXY=1: llama-swap
-                           directly on 0.0.0.0:8080, no proxy (the old layout)
+                           directly on 0.0.0.0:8080, no proxy (the old layout).
+                           Creates the profiles' compile-cache directories if missing
   llmctl down              stop the front proxy and llama-swap
   llmctl status            show running state (router, front proxy) and loaded models
   llmctl list [--all]      list profiles this hardware can run (--all: every profile)
@@ -545,6 +546,58 @@ def _visible_profiles(show_all):
     return shown, len(report) - len(shown)
 
 
+# ── Compile-cache directories ──────────────────────────────────────────────────
+
+# Where the vLLM images keep compiled code. A bind mount onto one of these is a compile
+# cache whatever its host directory is called, so a profile on another vLLM version can use
+# its own directory without a change here. Model, patch and template mounts never match.
+CACHE_TARGETS = ("/root/.cache/vllm", "/root/.triton/cache")
+_VOLUME_RE = re.compile(r"""(?:^|\s)(?:-v|--volume)[\s=]+["']?([^\s:"']+):([^\s:"']+)""")
+
+
+def cache_mount_dirs(text, stack_dir):
+    """Host directories under `stack_dir` that profiles in models.yaml `text` bind-mount as
+    a compile cache, in file order. Pure: touches no files. Comment lines, paths outside
+    the stack dir and unsubstituted __LLMSTACK_DIR__ paths are skipped."""
+    root = os.path.normpath(str(stack_dir))
+    dirs = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for host, target in _VOLUME_RE.findall(line):
+            host = os.path.normpath(host)
+            if (os.path.normpath(target) in CACHE_TARGETS
+                    and host.startswith(root + os.sep) and host not in dirs):
+                dirs.append(host)
+    return [Path(d) for d in dirs]
+
+
+def _ensure_cache_dirs():
+    """Create missing compile-cache directories. podman refuses to start a container whose
+    mount source does not exist, and llama-swap reports that only as "upstream command
+    exited prematurely". A failure is a warning: profiles without the mount still work."""
+    try:
+        dirs = cache_mount_dirs(CONFIG_FILE.read_text(), STACK_DIR)
+    except (OSError, ValueError) as e:
+        print(f"llmctl: warning: could not read {CONFIG_FILE} for cache directories: {e}",
+              file=sys.stderr)
+        return
+    root = STACK_DIR.resolve()
+    for d in dirs:
+        if d.is_dir():      # also a symlink to a directory, as git worktrees use
+            continue
+        try:
+            # Follow symlinks before writing: one that leads out of the stack dir (or
+            # dangles) must not make us create something elsewhere.
+            if d.is_symlink() or not d.resolve().is_relative_to(root):
+                raise OSError("a symlink leads elsewhere; not creating its target")
+            d.mkdir(parents=True, exist_ok=True)
+            print(f"Created compile-cache directory {d}")
+        except OSError as e:
+            print(f"llmctl: warning: compile-cache directory {d} is missing and was not "
+                  f"created ({e}); profiles that mount it will fail to start", file=sys.stderr)
+
+
 # ── Commands ───────────────────────────────────────────────────────────────────
 
 def cmd_hw(args):
@@ -669,6 +722,8 @@ def cmd_up(_args):
     except ValueError as e:
         print(f"llmctl: {e} (LLMSTACK_PORT / LLMSTACK_ROUTER_PORT)", file=sys.stderr)
         sys.exit(1)
+    # Before the running check, so that re-running `up` repairs a live stack too.
+    _ensure_cache_dirs()
     if _is_running():
         _up_when_running(plan)
         return

@@ -56,9 +56,10 @@ llmpanel
 ```
 
 > **First-boot note:** the first start of a vLLM profile is a cold compile: 142–217 s measured
-> on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, and warm
-> starts took 70–147 s. `glimmer-1.5-30b` runs on a newer image with its own caches: run
-> `mkdir -p .vllm-cache-0.36 .triton-cache-0.36` before its first start, or podman will refuse it.
+> on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, which
+> `llmctl up` creates if they are missing, and warm starts took 70–147 s.
+> `glimmer-1.5-30b` runs on a newer image with its own pair, `.vllm-cache-0.36/` and
+> `.triton-cache-0.36/`, created the same way.
 
 ---
 
@@ -76,9 +77,9 @@ llmpanel
 > router, so every client gets its fixes (tool-call SSE names for `@ai-sdk` clients such as
 > OpenCode, and trimming of excess images) with no config change. llama-swap itself listens
 > on `127.0.0.1:8081`. `LLMSTACK_NO_PROXY=1 llmctl up` restores the old layout. This layout
-> has been tested only against stand-in servers, not yet against the real llama-swap. Image trimming
-> drops the oldest images in batches (`LLMPROXY_IMAGE_TRIM_STEP`; off with
-> `LLMPROXY_TRIM_IMAGES=0`). See `docs/workarounds.md`.
+> was run against the real llama-swap (v235) on 2026-12-25; its throughput cost at high concurrency
+> is unmeasured. Image trimming drops the oldest images in batches (`LLMPROXY_IMAGE_TRIM_STEP`;
+> off with `LLMPROXY_TRIM_IMAGES=0`). See `docs/workarounds.md`.
 
 ---
 
@@ -394,7 +395,7 @@ Clients  ──►  llmproxy 0.0.0.0:8080  ──►  llama-swap 127.0.0.1:8081 
   directly at `http://127.0.0.1:8081/v1/chat/completions` for numbers comparable with
   `bench/baselines/`
 - Models swap by `model` field routing; TTL-based auto-unload configurable per profile
-- Compilation caches (`.vllm-cache/`, `.triton-cache/`) are mounted into vLLM containers so Inductor kernels survive restarts
+- Compilation caches (`.vllm-cache/`, `.triton-cache/`) are mounted into vLLM containers so Inductor kernels survive restarts; `llmctl up` creates any that a profile mounts
 - No TLS or auth: `:8080` is reachable from the LAN, as llama-swap was before
 
 ---

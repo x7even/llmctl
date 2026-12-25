@@ -877,9 +877,9 @@ models:
   # draft token, and acceptance fell from 66.7% (MTP=1) to 35.1% (MTP=3).
   # MTP=2 (live, one spawn) 119.9 / 365.6 / 443.4 / 509.8, acceptance 48.5%. No-MTP wins
   # only at conc=32 (637.9). --compilation-config capture lists as on every MTP profile.
-  # --max-model-len -1 resolves to the native 1,048,576. KV pool: 1,137,196 tokens with the
-  # vision tower loaded, 1,174,359 text-only, one spawn each (the 2026-12-04 text-only
-  # spawns read 1,150,917 and 1,152,061).
+  # --max-model-len -1 resolves to the native 1,048,576. KV pool: 1,140,626 tokens as
+  # shipped (vision tower, 8-image limit), 1,174,359 text-only, one spawn each (the 2026-12-04
+  # text-only spawns read 1,150,917 and 1,152,061; the 4-image canary 1,137,196).
   # No KV margin patch here (one canary spawn, no throughput sweep behind its +6.3% pool).
   # No --default-chat-template-kwargs: the model's own default is reasoning_effort=high;
   # its levels are xhigh/high/low/off (medium and max are rejected with HTTP 400).
@@ -984,7 +984,7 @@ models:
   # add it. Mount all three or none, on v0.36.0 only, at the python3.14 path (v0.34.0 is 3.12).
   # Drop them when a pinned release that contains vllm#75696 is adopted.
   # Caches: .vllm-cache-0.36 / .triton-cache-0.36, not shared with the v0.34.0 profiles
-  # (different vLLM and Python). Create them once: mkdir -p .vllm-cache-0.36 .triton-cache-0.36
+  # (different vLLM and Python). `llmctl up` creates them.
   # The vLLM argv is the one measured on 2026-12-25 in a direct container launch. The profile has
   # not been started through llama-swap yet.
   # Drafter schedule: 15 draft tokens at 1-3 running requests, 7 at 4-9, 3 at 10-32. Measured
