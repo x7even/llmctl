@@ -137,11 +137,11 @@ list either way; never omit the flag.
 
 These cache the Inductor torch.compile output (~14 min per TP rank on first boot before vLLM 0.26).
 Without the mounts, every restart re-compiles from scratch.
-The cache dirs are gitignored but must physically exist on the host before first use:
-```bash
-mkdir -p .vllm-cache .triton-cache
-```
-They are created automatically by `llmctl up` if missing.
+The cache dirs are gitignored but must exist on the host, or podman refuses to start the container.
+`llmctl up` creates them if missing. It reads the configured `models.yaml` and picks mounts by their
+container path (`/root/.cache/vllm`, `/root/.triton/cache`), so a differently named host directory is
+covered too, as long as it is inside the repo. It never creates a directory outside the repo, nor any
+other mount source. A hand-run `podman run` does not go through it: `mkdir -p` them first.
 
 Three profiles carry one more mount, the **KV margin patch** (Phase 3c of
 `docs/upgrade-plan-2026-11.md`): `qwen3.8-27b-code`, `qwen3.8-flash-next-vllm` and

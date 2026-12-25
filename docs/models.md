@@ -47,8 +47,8 @@ Measured on v0.34.0: a cold compile (empty `.vllm-cache/`) takes 142–217 s, an
 70–147 s. The 18–20 min first boots in older notes are from vLLM ≤0.25.
 
 The compilation cache is mounted via `-v .vllm-cache:/root/.cache/vllm` and
-`-v .triton-cache:/root/.triton/cache`. After the first start these directories
-are populated and subsequent starts skip the Inductor compilation.
+`-v .triton-cache:/root/.triton/cache`. `llmctl up` creates the directories.
+After the first start they are populated and subsequent starts skip the Inductor compilation.
 
 `healthCheckTimeout` and the `llmctl swap` timeout are both 2100 s. That is a ceiling, not the
 expected wait. Run `llmctl logs <profile>` and wait for "Application startup complete."

@@ -56,8 +56,8 @@ llmpanel
 ```
 
 > **First-boot note:** the first start of a vLLM profile is a cold compile: 142–217 s measured
-> on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, and warm
-> starts took 70–147 s.
+> on v0.34.0. Compiled artifacts are cached in `.vllm-cache/` and `.triton-cache/`, which
+> `llmctl up` creates if they are missing, and warm starts took 70–147 s.
 
 ---
 
@@ -390,7 +390,7 @@ Clients  ──►  llmproxy 0.0.0.0:8080  ──►  llama-swap 127.0.0.1:8081 
   directly at `http://127.0.0.1:8081/v1/chat/completions` for numbers comparable with
   `bench/baselines/`
 - Models swap by `model` field routing; TTL-based auto-unload configurable per profile
-- Compilation caches (`.vllm-cache/`, `.triton-cache/`) are mounted into vLLM containers so Inductor kernels survive restarts
+- Compilation caches (`.vllm-cache/`, `.triton-cache/`) are mounted into vLLM containers so Inductor kernels survive restarts; `llmctl up` creates any that a profile mounts
 - No TLS or auth: `:8080` is reachable from the LAN, as llama-swap was before
 
 ---

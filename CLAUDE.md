@@ -119,8 +119,11 @@ from when the model becomes healthy. Even at the new ~2-3 min startup, a TTL bel
 unload the model the moment it becomes healthy. All FP8-35B profiles set `ttl: 0`.
 
 The cache directories `.vllm-cache/` and `.triton-cache/` live in this repo root (gitignored).
-They **must exist on the host** — created automatically by `mkdir -p .vllm-cache .triton-cache`
-and mounted into every vLLM container. Without the mounts, every start is a cold compile.
+They **must exist on the host**, or podman refuses to start the container (`statfs ...: no such file
+or directory`) and llama-swap says only "upstream command exited prematurely". `llmctl up` creates
+them: every host directory under the repo that `config/models.yaml` mounts on `/root/.cache/vllm` or
+`/root/.triton/cache`, whatever it is called. After adding a cache directory, re-run `llmctl up`. A
+hand-run `podman run` needs them made first. Without the mounts, every start is a cold compile.
 
 To watch startup progress: `llmctl logs <profile>` — wait for "Application startup complete."
 `healthCheckTimeout` in models.yaml is 2100 s, a ceiling for slow or cold first boots, not the expected wait.

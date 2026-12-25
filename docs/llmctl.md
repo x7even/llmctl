@@ -29,6 +29,11 @@ By default the stack has two processes, so that every client on `:8080` goes thr
 clients ──► llmproxy 0.0.0.0:8080 (front proxy) ──► llama-swap 127.0.0.1:8081 ──► vLLM / llama-server :91xx
 ```
 
+- Creates missing compile-cache directories (`.vllm-cache/`, `.triton-cache/`). The list comes from
+  `config/models.yaml`: every host path inside the repo that a profile mounts on
+  `/root/.cache/vllm` or `/root/.triton/cache`. Without them podman refuses to start the
+  container. Paths outside the repo and other mounts are never created. If one cannot be
+  created, `up` prints a warning and carries on. This runs even when the stack is already up
 - Starts llama-swap on `127.0.0.1:8081` (loopback only), writes its PID to
   `~/.local/share/llmstack/llama-swap.pid` and appends its output to `llama-swap.log`
 - Polls the router's `/v1/models` for up to 10 s
