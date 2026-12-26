@@ -1,0 +1,76 @@
+{
+ "passed": 3,
+ "total": 14,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_values",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_number_values",
+   "ok": false,
+   "err": "JSONError: Expecting ',' delimiter"
+  },
+  {
+   "test": "test_number_errors_pos",
+   "ok": true
+  },
+  {
+   "test": "test_string_values",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_string_errors_pos",
+   "ok": false,
+   "err": "AssertionError: '\"\\\\u\"': pos 4, expected 3"
+  },
+  {
+   "test": "test_structure_whitespace_trailing_pos",
+   "ok": false,
+   "err": "JSONError: Expecting ',' delimiter"
+  },
+  {
+   "test": "test_duplicate_keys",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_depth_limit_ok",
+   "ok": false,
+   "err": "JSONError: Expecting value"
+  },
+  {
+   "test": "test_depth_limit_exceeded",
+   "ok": false,
+   "err": "AssertionError: '{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":': pos 6, expected 2500"
+  },
+  {
+   "test": "test_error_api",
+   "ok": true
+  },
+  {
+   "test": "test_no_json_module_no_eval",
+   "ok": true
+  },
+  {
+   "test": "test_differential_valid",
+   "ok": false,
+   "err": "JSONError: Expecting ',' delimiter"
+  },
+  {
+   "test": "test_differential_mutations",
+   "ok": false,
+   "err": "AssertionError: '[]-42620285': pos 1, expected 2"
+  },
+  {
+   "test": "test_performance_scale",
+   "ok": false,
+   "err": "JSONError: Expecting ',' delimiter"
+  }
+ ]
+}

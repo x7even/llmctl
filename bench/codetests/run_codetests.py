@@ -8,7 +8,7 @@ extract the code, and grade it against the hidden tests in tasks/*/tests.py.
 
   # generate + grade
   python3 bench/codetests/run_codetests.py run \
-      --url http://127.0.0.1:8081/v1/chat/completions --model qwen3.8-27b-code \
+      --url http://127.0.0.1:8080/v1/chat/completions --model qwen3.8-27b-code \
       --samples 4 --modes think,nothink --out bench/codetests/results/qwen3.8-27b-code
 
   # re-grade previously saved solutions without calling a model
@@ -299,7 +299,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate")
     r = sub.add_parser("run")
-    r.add_argument("--url", default="http://127.0.0.1:8081/v1/chat/completions")
+    r.add_argument("--url", default="http://127.0.0.1:8080/v1/chat/completions")
     r.add_argument("--model", required=True)
     r.add_argument("--samples", type=int, default=4)
     r.add_argument("--modes", default="think,nothink", help="comma list of think,nothink")

@@ -1,0 +1,2 @@
+amd-smi metric -u, 2 s samples, 4 GPUs: 2780 samples, 2759 with gfx_activity>=90
+umc_activity (mem_busy) while busy: mean 19.8%, median 23%, min 9, max 29

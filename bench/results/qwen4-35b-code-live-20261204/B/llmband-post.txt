@@ -1,0 +1,4 @@
+llmband: qwen4-35b-code -> FAST band
+  75.35 steps/s vs baseline 75.27, floor 66.24 (-12%) -> fast
+  mem_busy 28% vs baseline 27% (+/-30%) -> consistent
+  153 steps / 256 tok in 2.03s (1.673 accepted/step); 36/36 card-samples under load across 4 cards

@@ -1,0 +1,64 @@
+{
+  "model": "qwen4-35b-canary",
+  "url": "http://127.0.0.1:9234/v1/chat/completions",
+  "label": "qwen4 canary t2-mtp3",
+  "words_per_token": 0.9975429975429976,
+  "retrieved": 6,
+  "total": 6,
+  "rows": [
+    {
+      "depth": 131072,
+      "depth_actual": 130755,
+      "position": 0.1,
+      "vault": "Quarry",
+      "code": "FXB-9776-XML",
+      "response": "FXB-9776-XML",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130758,
+      "position": 0.5,
+      "vault": "Juniper",
+      "code": "YMP-9888-ZJW",
+      "response": "YMP-9888-ZJW",
+      "hit": true
+    },
+    {
+      "depth": 131072,
+      "depth_actual": 130759,
+      "position": 0.9,
+      "vault": "Riptide",
+      "code": "KRR-5064-XEP",
+      "response": "KRR-5064-XEP",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257378,
+      "position": 0.1,
+      "vault": "Perihelion",
+      "code": "EDK-5777-ZNW",
+      "response": "EDK-5777-ZNW",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257376,
+      "position": 0.5,
+      "vault": "Icarus",
+      "code": "KKD-3578-YWR",
+      "response": "KKD-3578-YWR",
+      "hit": true
+    },
+    {
+      "depth": 258000,
+      "depth_actual": 257374,
+      "position": 0.9,
+      "vault": "Juniper",
+      "code": "MKS-8699-UQU",
+      "response": "MKS-8699-UQU",
+      "hit": true
+    }
+  ]
+}

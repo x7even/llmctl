@@ -1,0 +1,266 @@
+[
+ {
+  "conc": 1,
+  "window_s": 5.03,
+  "engine_steps": 379.0,
+  "engine_steps_per_s": 75.36,
+  "step_ms": 13.27,
+  "gen_tokens": 658.0,
+  "gen_tok_per_s": 130.8,
+  "tokens_per_stream_step": 1.736,
+  "client_chunks_per_s_per_stream": 75.36,
+  "spec_drafts": 379.0,
+  "spec_accepted": 279.0,
+  "iteration_tokens_sum": 658.0,
+  "running_end": 1.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   94.0,
+   94.0,
+   94.0,
+   94.0
+  ],
+  "umc_mean": [
+   27.5,
+   27.0,
+   27.5,
+   27.2
+  ],
+  "top_threads": [
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "profile": {
+   "conc": 1,
+   "start": 200,
+   "start_body": "",
+   "stop": 200
+  }
+ },
+ {
+  "conc": 8,
+  "window_s": 5.01,
+  "engine_steps": 169.0,
+  "engine_steps_per_s": 33.73,
+  "step_ms": 29.65,
+  "gen_tokens": 2294.0,
+  "gen_tok_per_s": 457.9,
+  "tokens_per_stream_step": 1.697,
+  "client_chunks_per_s_per_stream": 33.73,
+  "spec_drafts": 1352.0,
+  "spec_accepted": 942.0,
+  "iteration_tokens_sum": 2294.0,
+  "running_end": 8.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   97.0,
+   97.0,
+   97.0,
+   97.0
+  ],
+  "umc_mean": [
+   24.2,
+   24.0,
+   24.2,
+   24.2
+  ],
+  "top_threads": [
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "profile": {
+   "conc": 8,
+   "start": 200,
+   "start_body": "",
+   "stop": 200
+  }
+ },
+ {
+  "conc": 32,
+  "window_s": 5.02,
+  "engine_steps": 73.0,
+  "engine_steps_per_s": 14.55,
+  "step_ms": 68.74,
+  "gen_tokens": 3894.0,
+  "gen_tok_per_s": 776.0,
+  "tokens_per_stream_step": 1.667,
+  "client_chunks_per_s_per_stream": 14.55,
+  "spec_drafts": 2336.0,
+  "spec_accepted": 1558.0,
+  "iteration_tokens_sum": 3894.0,
+  "running_end": 32.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   97.2,
+   97.0,
+   97.0,
+   97.0
+  ],
+  "umc_mean": [
+   20.5,
+   20.5,
+   20.8,
+   21.2
+  ],
+  "top_threads": [
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.5,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "profile": {
+   "conc": 32,
+   "start": 200,
+   "start_body": "",
+   "stop": 200
+  }
+ }
+]

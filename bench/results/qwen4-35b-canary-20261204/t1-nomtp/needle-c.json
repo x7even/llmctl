@@ -1,0 +1,19 @@
+{
+  "model": "qwen4-35b-canary",
+  "url": "http://127.0.0.1:9234/v1/chat/completions",
+  "label": "qwen4 canary 1M t1-nomtp",
+  "words_per_token": 0.9975429975429976,
+  "retrieved": 1,
+  "total": 1,
+  "rows": [
+    {
+      "depth": 1040000,
+      "depth_actual": 1037450,
+      "position": 0.5,
+      "vault": "Everest",
+      "code": "DYE-3340-WLK",
+      "response": "DYE-3340-WLK",
+      "hit": true
+    }
+  ]
+}

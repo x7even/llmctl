@@ -1,0 +1,77 @@
+{
+ "passed": 2,
+ "total": 14,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_no_forbidden_imports",
+   "ok": true
+  },
+  {
+   "test": "test_leap_and_month_lengths",
+   "ok": true
+  },
+  {
+   "test": "test_ordinal_weekday",
+   "ok": false,
+   "err": "AssertionError: to_ordinal(1600, 1, 1)"
+  },
+  {
+   "test": "test_iso_week_vs_stdlib",
+   "ok": false,
+   "err": "IndexError: list index out of range"
+  },
+  {
+   "test": "test_from_iso_week_rules",
+   "ok": false,
+   "err": "AssertionError: iso_weeks_in_year(2) = 53"
+  },
+  {
+   "test": "test_add_days",
+   "ok": false,
+   "err": "AssertionError: add_days((5399, 5, 5),345) = (5398, 5, -14), want (5400, 4, 15)"
+  },
+  {
+   "test": "test_add_months_oracle",
+   "ok": false,
+   "err": "AssertionError: add_months((2023, 12, 20),-300) = (1999, 12, 20), want (1998, 12, 20)"
+  },
+  {
+   "test": "test_parse_accepts",
+   "ok": false,
+   "err": "ValueError: s contains non-ASCII digit: '-'"
+  },
+  {
+   "test": "test_parse_rejects",
+   "ok": false,
+   "err": "ValueError: s contains non-ASCII digit: '-'"
+  },
+  {
+   "test": "test_format_date",
+   "ok": false,
+   "err": "ValueError: s contains non-ASCII digit: '-'"
+  },
+  {
+   "test": "test_diff_rule",
+   "ok": false,
+   "err": "NameError: name 'by' is not defined"
+  },
+  {
+   "test": "test_diff_oracle_and_identity",
+   "ok": false,
+   "err": "NameError: name 'by' is not defined"
+  },
+  {
+   "test": "test_validation_and_types",
+   "ok": false,
+   "err": "ValueError: day 29 invalid for 2000-02"
+  },
+  {
+   "test": "test_scale",
+   "ok": false,
+   "err": "ValueError: day -22 invalid for 2494-07"
+  }
+ ]
+}

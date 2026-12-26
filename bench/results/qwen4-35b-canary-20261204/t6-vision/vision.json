@@ -1,0 +1,32 @@
+[
+ {
+  "label": "nothink",
+  "finish": "stop",
+  "usage": {
+   "prompt_tokens": 140,
+   "total_tokens": 292,
+   "completion_tokens": 152,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "reasoning": "",
+  "content": "Thinking Process:\nThe user is asking about the shapes in the image. Let me look at the image carefully.\n\nThe image shows two shapes:\n1. On the left, a red square\n2. On the right, a blue circle\n\nQuestions:\n- What shapes are in the image? A square and a circle.\n- What color is each? The square is red, the circle is blue.\n- Which is on the left? The red square is on the left.\n\nLet me answer concisely and clearly.This image contains two shapes:\n\n- **A red square** on the left\n- **A blue circle** on the right\n\nSo the shape on the left is the **red square**.",
+  "secs": 1.29
+ },
+ {
+  "label": "think-low",
+  "finish": "stop",
+  "usage": {
+   "prompt_tokens": 139,
+   "total_tokens": 243,
+   "completion_tokens": 104,
+   "completion_tokens_details": {
+    "reasoning_tokens": 72
+   }
+  },
+  "reasoning": "The user wants shape identification, colors, and left/right positioning. Looking at the image: left side has a red square, right side has a blue circle. I need to confirm colors (red, blue) and shapes (square, circle). The left element is the red square. Keep the answer concise and direct, covering all three parts of the question.",
+  "content": "The image contains two shapes: a red square on the left and a blue circle on the right. The shape on the left is the red square.",
+  "secs": 0.89
+ }
+]

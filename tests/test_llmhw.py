@@ -212,7 +212,7 @@ def test_parse_requires_stops_at_next_top_level_key():
     assert llmhw.parse_requires("no models section\n") == {}
 
 
-def test_parse_requires_real_config_all_fourteen_profiles():
+def test_parse_requires_real_config_all_fifteen_profiles():
     text = (REPO / "config" / "models.yaml").read_text()
     req = llmhw.parse_requires(text)
     expected = {
@@ -221,6 +221,7 @@ def test_parse_requires_real_config_all_fourteen_profiles():
         "qwen3.6-27b-code",
         "qwen3.6-35b-code", "qwen3.6-35b-128k-nomtp", "qwen3.6-35b-fast",
         "gemma4-26b-a4b", "gemma4-26b-fp8", "gemma4-26b-q8", "gemma4-12b-q4",
+        "qwen4-35b-code",
     }
     assert set(req) == expected, (sorted(expected - set(req)), sorted(set(req) - expected))
     assert "my-new-model" not in req and "my-gguf-model" not in req

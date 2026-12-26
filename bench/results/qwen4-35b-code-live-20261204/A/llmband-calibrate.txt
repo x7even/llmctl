@@ -1,0 +1,4 @@
+llmband: baseline for qwen4-35b-code written to __LLMSTACK_DIR__/config/band-baselines.json
+  75.27 steps/s, 131.1 tok/s, 1.741 accepted/step, mem_busy 27%
+  This is only a fast-band reference if the server really was in the fast band.
+  Re-calibrate after any image, profile or driver change.

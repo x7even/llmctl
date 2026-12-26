@@ -1,0 +1,286 @@
+{
+ "tokenize": {
+  "status": 200,
+  "tokens": [
+   248045,
+   8678,
+   198,
+   24342,
+   286,
+   4879,
+   369,
+   716,
+   310,
+   1496,
+   13,
+   248046,
+   198,
+   248045,
+   846,
+   198,
+   7734,
+   264,
+   12654,
+   709,
+   310,
+   10562,
+   1330,
+   10300,
+   10278,
+   11140,
+   13,
+   361,
+   26003,
+   29,
+   248046,
+   198,
+   248045,
+   74455,
+   198,
+   248068
+  ],
+  "matches_native_readme": true,
+  "body": null
+ },
+ "plain_default": {
+  "finish_reason": "stop",
+  "reasoning_chars": 14,
+  "reasoning_head": "17 * 23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 38,
+   "total_tokens": 55,
+   "completion_tokens": 17,
+   "completion_tokens_details": {
+    "reasoning_tokens": 12
+   }
+  },
+  "secs": 1.21
+ },
+ "effort_top_off": {
+  "status": 400,
+  "body": "{\"error\":{\"message\":\"1 validation error:\\n  {'type': 'literal_error', 'loc': 'body.reasoning_effort', 'msg': \\\"Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'\\\", 'input': 'off', 'ctx': {'expected': \\\"'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'\\\"}}\",\"type\":\"Bad Request\",\"param\":\"body.reasoning_effort\",\"code\":400}}"
+ },
+ "effort_top_low": {
+  "finish_reason": "stop",
+  "reasoning_chars": 12,
+  "reasoning_head": "17*23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 38,
+   "total_tokens": 54,
+   "completion_tokens": 16,
+   "completion_tokens_details": {
+    "reasoning_tokens": 11
+   }
+  },
+  "secs": 0.19
+ },
+ "effort_top_high": {
+  "finish_reason": "stop",
+  "reasoning_chars": 14,
+  "reasoning_head": "17 * 23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 38,
+   "total_tokens": 55,
+   "completion_tokens": 17,
+   "completion_tokens_details": {
+    "reasoning_tokens": 12
+   }
+  },
+  "secs": 0.2
+ },
+ "effort_top_xhigh": {
+  "finish_reason": "stop",
+  "reasoning_chars": 14,
+  "reasoning_head": "17 * 23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 39,
+   "total_tokens": 56,
+   "completion_tokens": 17,
+   "completion_tokens_details": {
+    "reasoning_tokens": 12
+   }
+  },
+  "secs": 0.6
+ },
+ "effort_top_medium": {
+  "status": 400,
+  "body": "{\"error\":{\"message\":\"unsupported reasoning_effort value: 'medium', expected one of ('xhigh', 'high', 'low', 'off')\",\"type\":\"BadRequestError\",\"param\":null,\"code\":400}}"
+ },
+ "effort_top_max": {
+  "status": 400,
+  "body": "{\"error\":{\"message\":\"unsupported reasoning_effort value: 'max', expected one of ('xhigh', 'high', 'low', 'off')\",\"type\":\"BadRequestError\",\"param\":null,\"code\":400}}"
+ },
+ "effort_top_none": {
+  "finish_reason": "stop",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 39,
+   "total_tokens": 43,
+   "completion_tokens": 4,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 0.11
+ },
+ "effort_ctk_off": {
+  "finish_reason": "stop",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 39,
+   "total_tokens": 43,
+   "completion_tokens": 4,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 0.11
+ },
+ "effort_ctk_low": {
+  "finish_reason": "stop",
+  "reasoning_chars": 12,
+  "reasoning_head": "17*23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 38,
+   "total_tokens": 54,
+   "completion_tokens": 16,
+   "completion_tokens_details": {
+    "reasoning_tokens": 11
+   }
+  },
+  "secs": 0.2
+ },
+ "effort_ctk_high": {
+  "finish_reason": "stop",
+  "reasoning_chars": 14,
+  "reasoning_head": "17 * 23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 38,
+   "total_tokens": 55,
+   "completion_tokens": 17,
+   "completion_tokens_details": {
+    "reasoning_tokens": 12
+   }
+  },
+  "secs": 0.2
+ },
+ "effort_ctk_xhigh": {
+  "finish_reason": "stop",
+  "reasoning_chars": 14,
+  "reasoning_head": "17 * 23 = 391.",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 39,
+   "total_tokens": 56,
+   "completion_tokens": 17,
+   "completion_tokens_details": {
+    "reasoning_tokens": 12
+   }
+  },
+  "secs": 0.21
+ },
+ "effort_ctk_medium": {
+  "status": 400,
+  "body": "{\"error\":{\"message\":\"unsupported reasoning_effort value: 'medium', expected one of ('xhigh', 'high', 'low', 'off')\",\"type\":\"BadRequestError\",\"param\":null,\"code\":400}}"
+ },
+ "enable_thinking_false": {
+  "finish_reason": "stop",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "391",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 39,
+   "total_tokens": 43,
+   "completion_tokens": 4,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 0.11
+ },
+ "health_after_effort_probes": 200,
+ "prose": {
+  "finish_reason": "stop",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "Sunlight reaching Earth's atmosphere is made up of all colors, but shorter wavelengths like blue and violet are scattered much more strongly than longer ones when they collide with nitrogen and oxygen molecules\u2014a phenomenon called Rayleigh scattering. Although violet scatters even more than blue, our eyes are far more sensitive to blue light and the sun emits less violet, so we perceive the sky as blue rather than purple. This scattering happens in every direction, which is why the blue appears spread uniformly across the sky rather than coming from one spot near the sun.",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 34,
+   "total_tokens": 142,
+   "completion_tokens": 108,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 1.02
+ },
+ "tool_call": {
+  "finish_reason": "tool_calls",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "chatcmpl-tool-89f0c77f129de3bd",
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Paris\", \"unit\": \"c\"}"
+    }
+   }
+  ],
+  "usage": {
+   "prompt_tokens": 194,
+   "total_tokens": 233,
+   "completion_tokens": 39,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 0.59
+ },
+ "tool_followup": {
+  "finish_reason": "stop",
+  "reasoning_chars": 0,
+  "reasoning_head": "",
+  "content": "The weather in Paris is currently **14\u00b0C** with overcast skies. \u2601\ufe0f",
+  "tool_calls": null,
+  "usage": {
+   "prompt_tokens": 259,
+   "total_tokens": 280,
+   "completion_tokens": 21,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   }
+  },
+  "secs": 2.24
+ },
+ "stream_low": {
+  "delta_counts": {
+   "reasoning": 5,
+   "content": 1
+  },
+  "finish_reason": "stop"
+ }
+}

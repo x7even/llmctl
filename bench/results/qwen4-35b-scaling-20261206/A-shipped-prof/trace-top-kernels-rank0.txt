@@ -1,0 +1,135 @@
+file dp0_pp0_tp0_dcp0_ep0_rank0.1796545896519026303.pt.trace.json.gz
+cats {'user_annotation': 24, 'cpu_op': 11028, 'cuda_runtime': 4052, 'kernel': 19692, 'gpu_user_annotation': 24, 'Trace': 1}
+step-ish annotations []
+gpu span 206.3 ms, kernel sum 134.9 ms, union 134.9 ms (65.4%), n_kernels 19692
+    34.33 ms    1068      32.1 us  ncclDevKernel_Generic_4(ncclDevKernelArgsStorage<4096ul>) [clone .kd]
+    23.24 ms    2496       9.3 us  void wvSplitK_hf_sml_<__hip_bfloat16, 32, 4, 16, 8, 2, 2>(int, int, int, int, int, int, __hip_bfloat16 const*,
+    15.57 ms     984      15.8 us  fused_moe_kernel.kd
+    13.07 ms    2136       6.1 us  void wvSplitK_hf_sml_<__hip_bfloat16, 32, 2, 16, 8, 2, 2>(int, int, int, int, int, int, __hip_bfloat16 const*,
+    12.91 ms     132      97.8 us  _qsa_mqa_paged_kernel.kd
+     5.14 ms      12     428.0 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT64x64x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AF
+     3.99 ms      12     332.7 us  void wvSplitK_hf_sml_<__hip_bfloat16, 32, 2, 16, 8, 2, 1>(int, int, int, int, int, int, __hip_bfloat16 const*,
+     2.99 ms     132      22.7 us  void vllm::topKPerRowDecode<1024, true, false, true>(float const*, int const*, int*, int, int, int, int, int, 
+     2.70 ms     492       5.5 us  void vllm::moe::topkGating<8, 256, 4, 16, 32, int, __hip_bfloat16, (vllm::moe::ScoringFunc)0>(__hip_bfloat16 c
+     1.59 ms     360       4.4 us  _gdn_mtp_update_kernel.kd
+     1.48 ms     972       1.5 us  _hc_combine_norm_kernel.kd
+     1.35 ms     492       2.7 us  void vllm::moe::moe_sum_vec_kernel<c10::BFloat16, int, 8, true>(c10::BFloat16*, c10::BFloat16 const*, long, in
+     1.33 ms     852       1.6 us  void wvSplitK_hf_sml_<__hip_bfloat16, 32, 1, 16, 8, 4, 2>(int, int, int, int, int, int, __hip_bfloat16 const*,
+     1.22 ms     492       2.5 us  void vllm::moe::moe_align_block_size_kernel<int>(int const*, int*, int*, int*, int*, int, int, int, int, unsig
+     1.18 ms     876       1.3 us  __amd_rocclr_copyBuffer.kd
+     1.13 ms    1008       1.1 us  _hc_silu_kernel.kd
+     1.08 ms    1008       1.1 us  _hc_gate_mix_kernel.kd
+     0.98 ms     132       7.5 us  _qsa_sparse_paged_gqa_splitk_kernel.kd
+     0.96 ms     492       2.0 us  void per_token_group_quant_8bit_register_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, false, 128>(c10::BFl
+     0.93 ms     492       1.9 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::Binar
+     0.74 ms     492       1.5 us  void vllm::silu_and_mul_per_block_quant_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, 128>(c10::Float8_e4m3
+     0.72 ms     360       2.0 us  _causal_conv1d_update_kernel.kd
+     0.66 ms     492       1.3 us  void vllm::moe::count_and_sort_expert_tokens_kernel<int>(int const*, int*, int*, int*, unsigned long, int, int
+     0.59 ms     492       1.2 us  triton_poi_fused_mul_silu_slice_0.kd
+     0.58 ms     492       1.2 us  void at::native::vectorized_elementwise_kernel<8, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{l
+     0.44 ms     360       1.2 us  _gdn_mtp_gated_rmsnorm_kernel.kd
+     0.42 ms     348       1.2 us  triton_poi_fused_add_all_reduce_0.kd
+     0.39 ms     132       2.9 us  _qsa_merge_splitk_kernel.kd
+     0.34 ms     132       2.6 us  _qsa_prepare_kernel.kd
+     0.22 ms      84       2.6 us  void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<a
+     0.19 ms     132       1.5 us  void vllm::topKPerRowDecode<512, true, true, false>(float const*, int const*, int*, int, int, int, int, int, f
+     0.17 ms     132       1.3 us  _expand_qsa_indices_kernel.kd
+     0.17 ms     228       0.7 us  triton_poi_fused_zeros_1.kd
+     0.17 ms     144       1.2 us  triton_poi_fused_add_all_reduce_1.kd
+     0.15 ms     120       1.3 us  triton_poi_fused_0.kd
+     0.14 ms      12      11.4 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT16x32x256_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     0.12 ms      36       3.3 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::direc
+     0.11 ms     132       0.8 us  void at::native::vectorized_elementwise_kernel<8, at::native::FillFunctor<c10::BFloat16>, std::array<char*, 1u
+     0.06 ms      36       1.8 us  _build_qsa_metadata_kernel.kd
+     0.06 ms      36       1.6 us  void at::native::vectorized_elementwise_kernel<4, at::native::FillFunctor<int>, std::array<char*, 1ul> >(int, 
+
+file dp0_pp0_tp0_dcp0_ep0_rank0.1796545919019375865.pt.trace.json.gz
+cats {'user_annotation': 24, 'cpu_op': 10824, 'cuda_runtime': 4085, 'kernel': 19728, 'gpu_user_annotation': 24, 'Trace': 1}
+step-ish annotations []
+gpu span 395.2 ms, kernel sum 326.4 ms, union 326.4 ms (82.6%), n_kernels 19728
+    84.10 ms     132     637.1 us  _qsa_mqa_paged_kernel.kd
+    59.48 ms    1068      55.7 us  ncclDevKernel_Generic_4(ncclDevKernelArgsStorage<4096ul>) [clone .kd]
+    55.09 ms     984      56.0 us  fused_moe_kernel.kd
+    19.12 ms     984      19.4 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT32x16x128_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    15.14 ms    1008      15.0 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT16x32x256_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    12.29 ms    1008      12.2 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT128x32x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    11.21 ms      36     311.3 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT64x64x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AF
+    10.09 ms     984      10.3 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT128x16x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     9.86 ms     492      20.0 us  Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs_MT16x16x32_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM
+     8.35 ms     984       8.5 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT16x16x128_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     6.60 ms     492      13.4 us  void vllm::silu_and_mul_per_block_quant_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, 128>(c10::Float8_e4m3
+     4.85 ms     360      13.5 us  _gdn_mtp_update_kernel.kd
+     4.00 ms     132      30.3 us  _qsa_sparse_paged_gqa_splitk_kernel.kd
+     3.10 ms     132      23.4 us  void vllm::topKPerRowDecode<1024, true, false, true>(float const*, int const*, int*, int, int, int, int, int, 
+     2.83 ms     492       5.7 us  void vllm::moe::topkGating<8, 256, 4, 16, 32, int, __hip_bfloat16, (vllm::moe::ScoringFunc)0>(__hip_bfloat16 c
+     1.81 ms     972       1.9 us  _hc_combine_norm_kernel.kd
+     1.64 ms    1008       1.6 us  _hc_gate_mix_kernel.kd
+     1.59 ms     492       3.2 us  void vllm::moe::moe_sum_vec_kernel<c10::BFloat16, int, 8, true>(c10::BFloat16*, c10::BFloat16 const*, long, in
+     1.34 ms     492       2.7 us  void vllm::moe::moe_align_block_size_kernel<int>(int const*, int*, int*, int*, int*, int, int, int, int, unsig
+     1.27 ms     864       1.5 us  __amd_rocclr_copyBuffer.kd
+     1.13 ms     492       2.3 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::Binar
+     1.07 ms    1008       1.1 us  _hc_silu_kernel.kd
+     1.04 ms     492       2.1 us  void per_token_group_quant_8bit_register_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, false, 128>(c10::BFl
+     0.95 ms     360       2.6 us  _causal_conv1d_update_kernel.kd
+     0.76 ms     492       1.5 us  void vllm::moe::count_and_sort_expert_tokens_kernel<int>(int const*, int*, int*, int*, unsigned long, int, int
+     0.75 ms     492       1.5 us  triton_poi_fused_mul_silu_slice_0.kd
+     0.66 ms     492       1.3 us  void at::native::vectorized_elementwise_kernel<8, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{l
+     0.55 ms     360       1.5 us  _gdn_mtp_gated_rmsnorm_kernel.kd
+     0.54 ms     348       1.6 us  triton_poi_fused_add_all_reduce_0.kd
+     0.50 ms      48      10.5 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::direc
+     0.46 ms     132       3.5 us  _qsa_prepare_kernel.kd
+     0.38 ms     132       2.9 us  _qsa_merge_splitk_kernel.kd
+     0.35 ms     132       2.6 us  void vllm::topKPerRowDecode<512, true, true, false>(float const*, int const*, int*, int, int, int, int, int, f
+     0.33 ms      24      13.8 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT32x32x256_MI16x16x1_SN_LDSB1_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     0.21 ms     228       0.9 us  triton_poi_fused_zeros_1.kd
+     0.21 ms     132       1.6 us  _expand_qsa_indices_kernel.kd
+     0.19 ms     144       1.3 us  triton_poi_fused_add_all_reduce_1.kd
+     0.18 ms     120       1.5 us  triton_poi_fused_0.kd
+     0.16 ms      60       2.7 us  void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<a
+     0.16 ms      12      13.3 us  _ple_conv_kernel.kd
+
+file dp0_pp0_tp0_dcp0_ep0_rank0.1796545943747817803.pt.trace.json.gz
+cats {'user_annotation': 24, 'cpu_op': 10812, 'cuda_runtime': 4099, 'kernel': 19704, 'gpu_user_annotation': 24, 'Trace': 1}
+step-ish annotations []
+gpu span 856.3 ms, kernel sum 787.3 ms, union 787.3 ms (91.9%), n_kernels 19704
+   362.94 ms     132    2749.5 us  _qsa_mqa_paged_kernel.kd
+   113.38 ms     984     115.2 us  fused_moe_kernel.kd
+   105.61 ms    1068      98.9 us  ncclDevKernel_Generic_4(ncclDevKernelArgsStorage<4096ul>) [clone .kd]
+    36.86 ms     132     279.2 us  _qsa_sparse_paged_gqa_splitk_kernel.kd
+    20.29 ms    1128      18.0 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT16x32x256_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    18.61 ms     360      51.7 us  _gdn_mtp_update_kernel.kd
+    15.35 ms     168      91.4 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT64x64x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AF
+    15.00 ms    1008      14.9 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT128x32x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    13.06 ms     492      26.6 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT64x128x64_MI16x16x1_SN_LDSB1_AFC1_AG0_AGGSUA0_AGNTAB0_A
+    11.03 ms     360      30.6 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT32x64x64_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AF
+     9.70 ms     492      19.7 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT128x128x32_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_
+     9.18 ms     492      18.7 us  Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs_MT16x16x32_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM
+     9.10 ms     984       9.2 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT16x16x128_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     6.20 ms     132      47.0 us  void vllm::topKPerRowDecode<1024, true, false, true>(float const*, int const*, int*, int, int, int, int, int, 
+     4.32 ms     492       8.8 us  void vllm::silu_and_mul_per_block_quant_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, 128>(c10::Float8_e4m3
+     4.26 ms     360      11.8 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT32x16x128_MI16x16x1_SN_LDSB0_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     3.76 ms     972       3.9 us  _hc_combine_norm_kernel.kd
+     3.26 ms    1008       3.2 us  _hc_gate_mix_kernel.kd
+     3.09 ms     492       6.3 us  void vllm::moe::topkGating<8, 256, 4, 16, 32, int, __hip_bfloat16, (vllm::moe::ScoringFunc)0>(__hip_bfloat16 c
+     1.91 ms      48      39.8 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::direc
+     1.80 ms     492       3.7 us  void vllm::moe::moe_sum_vec_kernel<c10::BFloat16, int, 8, true>(c10::BFloat16*, c10::BFloat16 const*, long, in
+     1.48 ms     492       3.0 us  void vllm::moe::moe_align_block_size_kernel<int>(int const*, int*, int*, int*, int*, int, int, int, int, unsig
+     1.47 ms     864       1.7 us  __amd_rocclr_copyBuffer.kd
+     1.38 ms     360       3.8 us  _causal_conv1d_update_kernel.kd
+     1.35 ms     492       2.8 us  void at::native::elementwise_kernel_manual_unroll<128, 8, at::native::gpu_kernel_impl_nocast<at::native::Binar
+     1.29 ms    1008       1.3 us  _hc_silu_kernel.kd
+     1.16 ms     492       2.4 us  void per_token_group_quant_8bit_register_kernel<c10::BFloat16, c10::Float8_e4m3fn, false, false, 128>(c10::BFl
+     0.83 ms     492       1.7 us  void vllm::moe::count_and_sort_expert_tokens_kernel<int>(int const*, int*, int*, int*, unsigned long, int, int
+     0.82 ms     492       1.7 us  triton_poi_fused_mul_silu_slice_0.kd
+     0.77 ms     348       2.2 us  triton_poi_fused_add_all_reduce_0.kd
+     0.73 ms     132       5.5 us  void vllm::topKPerRowDecode<512, true, true, false>(float const*, int const*, int*, int, int, int, int, int, f
+     0.70 ms     492       1.4 us  void at::native::vectorized_elementwise_kernel<8, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{l
+     0.67 ms     360       1.9 us  _gdn_mtp_gated_rmsnorm_kernel.kd
+     0.49 ms     132       3.7 us  _qsa_prepare_kernel.kd
+     0.44 ms     144       3.0 us  triton_poi_fused_add_all_reduce_1.kd
+     0.41 ms     132       3.1 us  _qsa_merge_splitk_kernel.kd
+     0.38 ms      24      16.0 us  Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAB_SCD_SAV_UserArgs_MT32x32x256_MI16x16x1_SN_LDSB1_AFC1_AG0_AGGSUA0_AGNTAB0_A
+     0.32 ms     132       2.4 us  _expand_qsa_indices_kernel.kd
+     0.24 ms      12      19.8 us  _ple_conv_writeback_kernel.kd
+     0.22 ms     228       1.0 us  triton_poi_fused_zeros_1.kd
+

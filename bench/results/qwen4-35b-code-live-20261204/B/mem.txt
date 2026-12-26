@@ -1,0 +1,5 @@
+MemFree:        82268704 kB
+MemFree:        27886756 kB
+Shmem:          44730896 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB

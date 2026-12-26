@@ -1,0 +1,8 @@
+vllm:spec_decode_num_drafts_total{engine="0",model_name="qwen4-35b-canary"} 101062.0
+vllm:spec_decode_num_drafts_created{engine="0",model_name="qwen4-35b-canary"} 1.7963868984140322e+09
+vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="qwen4-35b-canary"} 101062.0
+vllm:spec_decode_num_draft_tokens_created{engine="0",model_name="qwen4-35b-canary"} 1.796386898414048e+09
+vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="qwen4-35b-canary"} 66998.0
+vllm:spec_decode_num_accepted_tokens_created{engine="0",model_name="qwen4-35b-canary"} 1.7963868984140573e+09
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="qwen4-35b-canary",position="0"} 66998.0
+vllm:spec_decode_num_accepted_tokens_per_pos_created{engine="0",model_name="qwen4-35b-canary",position="0"} 1.7963868984140706e+09

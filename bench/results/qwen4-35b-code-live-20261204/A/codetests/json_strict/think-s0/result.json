@@ -1,0 +1,78 @@
+{
+ "passed": 1,
+ "total": 14,
+ "fatal": null,
+ "timed_out": false,
+ "stderr_tail": "",
+ "tests": [
+  {
+   "test": "test_basic_values",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_number_values",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_number_errors_pos",
+   "ok": true
+  },
+  {
+   "test": "test_string_values",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_string_errors_pos",
+   "ok": false,
+   "err": "AssertionError: '\"\\\\u\"': pos 4, expected 3"
+  },
+  {
+   "test": "test_structure_whitespace_trailing_pos",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_duplicate_keys",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_depth_limit_ok",
+   "ok": false,
+   "err": "AssertionError: '[1]': got '[]', expected '[1]'"
+  },
+  {
+   "test": "test_depth_limit_exceeded",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_error_api",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_no_json_module_no_eval",
+   "ok": false,
+   "err": "AssertionError: "
+  },
+  {
+   "test": "test_differential_valid",
+   "ok": false,
+   "err": "AssertionError: '{ \\r\"\"\\t:60870.0247035580556E+309,\"\"\\r:{\\n\\r\\t\"c\\\\\"\":false,\"\\\\ud83dAZ\":\"b\\\\f-\\\\u0001\\ude00\",\"\\\\udbff\\\\udfff\\xa0-\":[\\t[\\n \" A\u00e9\\\\\\\\\\\\r\\u2028A\"\\n ,\\n\\r[true'\n got  {'\\r': {'\\r': '/\\n9'}}\n want {'': {'c\"': False, '\\ud83dAZ': 'b\\x0c-\\x01\\ude00', '\\U0010ffff\\xa0-': [[' A\u00e9\\\\\\r\\u2028A', [Tr"
+  },
+  {
+   "test": "test_differential_mutations",
+   "ok": false,
+   "err": "AssertionError: '\\t\\t[\"AZ9a_\",true,2]'\n got  []\n want ['AZ9a_', True, 2]"
+  },
+  {
+   "test": "test_performance_scale",
+   "ok": false,
+   "err": "AssertionError: "
+  }
+ ]
+}

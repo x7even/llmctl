@@ -1,0 +1,9 @@
+=== A-shipped-prof 2026-12-06T08:27:03+00:00 MTP=1 PROF=1 MML=-1 NOEP=0 CC={"prefill_cudagraph_capture_token_sizes":[1,2,4,8,16,32],"decode_cudagraph_capture_request_sizes":[1,2,4,8,16,32]} EXTRA=
+MemFree:        53355204 kB
+llm-prestart: MemFree 50.9 GiB < 80 GiB needed; dropped page cache of 648 files (342 GiB) under /mnt/models/llm -> MemFree 80.3 GiB
+MemFree:        84205792 kB
+["serve","/models/Qwen4-35B-A3B-FP8","--host","127.0.0.1","--port","9234","--served-model-name","qwen4-35b-canary","--tensor-parallel-size","4","--load-format","safetensors","--max-model-len","-1","--max-num-seqs","32","--max-num-batched-tokens","8192","--gpu-memory-utilization","0.90","--enable-prefix-caching","--enable-chunked-prefill","--trust-remote-code","--reasoning-parser","qwen4","--enable-auto-tool-choice","--tool-call-parser","qwen4","--language-model-only","--enable-expert-parallel","--speculative-config","{\"method\":\"mtp\",\"num_speculative_tokens\":1,\"index_share_for_mtp_iteration\":true}","--compilation-config","{\"prefill_cudagraph_capture_token_sizes\":[1,2,4,8,16,32],\"decode_cudagraph_capture_request_sizes\":[1,2,4,8,16,32]}","--profiler-config","{\"profiler\":\"torch\",\"torch_profiler_dir\":\"/prof\",\"torch_profiler_with_stack\":false,\"ignore_frontend\":true}"]
+startup OK after 71 s
+ USED_VRAM: 27098 MB  USED_VRAM: 27050 MB  USED_VRAM: 27122 MB  USED_VRAM: 27138 MB 
+MemFree:        11024400 kB
+Shmem:          44724480 kB

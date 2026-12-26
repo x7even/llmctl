@@ -1,0 +1,4 @@
+llmband: baseline for qwen4-35b-canary written to runs/t1-nomtp/band-scratch-pre.json
+  90.69 steps/s, 90.7 tok/s, 1.0 accepted/step, mem_busy 27%
+  This is only a fast-band reference if the server really was in the fast band.
+  Re-calibrate after any image, profile or driver change.

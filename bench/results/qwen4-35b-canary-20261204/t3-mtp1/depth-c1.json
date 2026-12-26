@@ -1,0 +1,298 @@
+{
+  "model": "qwen4-35b-canary",
+  "url": "http://127.0.0.1:9234/v1/chat/completions",
+  "label": "qwen4 canary t3-mtp1 prewarm c1",
+  "gen": 128,
+  "no_thinking": true,
+  "prewarm": true,
+  "shared_prefix": false,
+  "requests_per_cell": null,
+  "seed": 1234,
+  "run_nonce": 1796386626,
+  "words_per_token": 0.9975429975429976,
+  "timestamp": "2026-12-04T12:18:43",
+  "rows": [
+    {
+      "ok": 1,
+      "requested": 1,
+      "slots": 1,
+      "errors": [],
+      "prompt_tokens": 2052,
+      "completion_tokens": 128,
+      "agg_decode_tok_s": 128.5165214316033,
+      "per_stream_tok_s_mean": 128.5165214316033,
+      "per_stream_tok_s_min": 128.5165214316033,
+      "ttft_s_mean": 0.23593916604295373,
+      "ttft_s_p90": 0.23593916604295373,
+      "e2e_s_max": 1.2241389600094408,
+      "dist": {
+        "per_stream_tok_s": {
+          "n": 1,
+          "mean": 128.5165214316033,
+          "stdev": 0.0,
+          "min": 128.5165214316033,
+          "p10": 128.5165214316033,
+          "p50": 128.5165214316033,
+          "p90": 128.5165214316033,
+          "max": 128.5165214316033,
+          "percentiles_meaningful": false
+        },
+        "ttft_s": {
+          "n": 1,
+          "mean": 0.23593916604295373,
+          "stdev": 0.0,
+          "min": 0.23593916604295373,
+          "p10": 0.23593916604295373,
+          "p50": 0.23593916604295373,
+          "p90": 0.23593916604295373,
+          "max": 0.23593916604295373,
+          "percentiles_meaningful": false
+        },
+        "e2e_s": {
+          "n": 1,
+          "mean": 1.2241389600094408,
+          "stdev": 0.0,
+          "min": 1.2241389600094408,
+          "p10": 1.2241389600094408,
+          "p50": 1.2241389600094408,
+          "p90": 1.2241389600094408,
+          "max": 1.2241389600094408,
+          "percentiles_meaningful": false
+        },
+        "decode_window_s": {
+          "n": 1,
+          "mean": 0.988199793966487,
+          "stdev": 0.0,
+          "min": 0.988199793966487,
+          "p10": 0.988199793966487,
+          "p50": 0.988199793966487,
+          "p90": 0.988199793966487,
+          "max": 0.988199793966487,
+          "percentiles_meaningful": false
+        },
+        "accepted_per_step": {
+          "n": 1,
+          "mean": 1.7638888888888888,
+          "stdev": 0.0,
+          "min": 1.7638888888888888,
+          "p10": 1.7638888888888888,
+          "p50": 1.7638888888888888,
+          "p90": 1.7638888888888888,
+          "max": 1.7638888888888888,
+          "percentiles_meaningful": false
+        }
+      },
+      "samples": {
+        "per_stream_tok_s": [
+          128.5165214316033
+        ],
+        "ttft_s": [
+          0.23593916604295373
+        ],
+        "e2e_s": [
+          1.2241389600094408
+        ]
+      },
+      "accepted_per_step": 1.7638888888888888,
+      "prefill_tok_s": 8697.157129166188,
+      "prefill_tok_s_per_stream_mean": 8697.157129166188,
+      "live": {
+        "interval_s": 1.0,
+        "n_samples": 1,
+        "modal_running_requests": 1.0,
+        "max_running_requests": 1.0,
+        "saturation_threshold_requests": 0.9,
+        "max_waiting_requests": 0,
+        "n_samples_in_band": 1,
+        "n_zero_decode_ticks_in_band": 0,
+        "zero_decode_tick_fraction_in_band": 0.0,
+        "decode_tok_s_all": {
+          "n": 1,
+          "mean": 98.99117681119802,
+          "stdev": 0.0,
+          "min": 98.99117681119802,
+          "p10": 98.99117681119802,
+          "p50": 98.99117681119802,
+          "p90": 98.99117681119802,
+          "max": 98.99117681119802,
+          "percentiles_meaningful": false
+        },
+        "decode_tok_s_saturated": {
+          "n": 1,
+          "mean": 98.99117681119802,
+          "stdev": 0.0,
+          "min": 98.99117681119802,
+          "p10": 98.99117681119802,
+          "p50": 98.99117681119802,
+          "p90": 98.99117681119802,
+          "max": 98.99117681119802,
+          "percentiles_meaningful": false
+        },
+        "prefill_tok_s_nonzero": {
+          "n": 1,
+          "mean": 2051.817119359377,
+          "stdev": 0.0,
+          "min": 2051.817119359377,
+          "p10": 2051.817119359377,
+          "p50": 2051.817119359377,
+          "p90": 2051.817119359377,
+          "max": 2051.817119359377,
+          "percentiles_meaningful": false
+        },
+        "samples": [
+          {
+            "dt": 1.0,
+            "gen_tok_s": 98.99,
+            "prompt_tok_s": 2051.82,
+            "running": 1.0,
+            "waiting": 0.0
+          }
+        ],
+        "peak_over_median": 1.0
+      },
+      "depth_requested": 2048,
+      "concurrency": 1
+    },
+    {
+      "ok": 1,
+      "requested": 1,
+      "slots": 1,
+      "errors": [],
+      "prompt_tokens": 129674,
+      "completion_tokens": 128,
+      "agg_decode_tok_s": 131.82892502941624,
+      "per_stream_tok_s_mean": 131.82892502941624,
+      "per_stream_tok_s_min": 131.82892502941624,
+      "ttft_s_mean": 0.13273814192507416,
+      "ttft_s_p90": 0.13273814192507416,
+      "e2e_s_max": 1.0961079029366374,
+      "dist": {
+        "per_stream_tok_s": {
+          "n": 1,
+          "mean": 131.82892502941624,
+          "stdev": 0.0,
+          "min": 131.82892502941624,
+          "p10": 131.82892502941624,
+          "p50": 131.82892502941624,
+          "p90": 131.82892502941624,
+          "max": 131.82892502941624,
+          "percentiles_meaningful": false
+        },
+        "ttft_s": {
+          "n": 1,
+          "mean": 0.13273814192507416,
+          "stdev": 0.0,
+          "min": 0.13273814192507416,
+          "p10": 0.13273814192507416,
+          "p50": 0.13273814192507416,
+          "p90": 0.13273814192507416,
+          "max": 0.13273814192507416,
+          "percentiles_meaningful": false
+        },
+        "e2e_s": {
+          "n": 1,
+          "mean": 1.0961079029366374,
+          "stdev": 0.0,
+          "min": 1.0961079029366374,
+          "p10": 1.0961079029366374,
+          "p50": 1.0961079029366374,
+          "p90": 1.0961079029366374,
+          "max": 1.0961079029366374,
+          "percentiles_meaningful": false
+        },
+        "decode_window_s": {
+          "n": 1,
+          "mean": 0.9633697610115632,
+          "stdev": 0.0,
+          "min": 0.9633697610115632,
+          "p10": 0.9633697610115632,
+          "p50": 0.9633697610115632,
+          "p90": 0.9633697610115632,
+          "max": 0.9633697610115632,
+          "percentiles_meaningful": false
+        },
+        "accepted_per_step": {
+          "n": 1,
+          "mean": 1.8142857142857143,
+          "stdev": 0.0,
+          "min": 1.8142857142857143,
+          "p10": 1.8142857142857143,
+          "p50": 1.8142857142857143,
+          "p90": 1.8142857142857143,
+          "max": 1.8142857142857143,
+          "percentiles_meaningful": false
+        }
+      },
+      "samples": {
+        "per_stream_tok_s": [
+          131.82892502941624
+        ],
+        "ttft_s": [
+          0.13273814192507416
+        ],
+        "e2e_s": [
+          1.0961079029366374
+        ]
+      },
+      "accepted_per_step": 1.8142857142857143,
+      "prefill_tok_s": 976915.8895805265,
+      "prefill_tok_s_per_stream_mean": 976915.8895805265,
+      "live": {
+        "interval_s": 1.0,
+        "n_samples": 1,
+        "modal_running_requests": 1.0,
+        "max_running_requests": 1.0,
+        "saturation_threshold_requests": 0.9,
+        "max_waiting_requests": 0,
+        "n_samples_in_band": 1,
+        "n_zero_decode_ticks_in_band": 0,
+        "zero_decode_tick_fraction_in_band": 0.0,
+        "decode_tok_s_all": {
+          "n": 1,
+          "mean": 115.99016832031012,
+          "stdev": 0.0,
+          "min": 115.99016832031012,
+          "p10": 115.99016832031012,
+          "p50": 115.99016832031012,
+          "p90": 115.99016832031012,
+          "max": 115.99016832031012,
+          "percentiles_meaningful": false
+        },
+        "decode_tok_s_saturated": {
+          "n": 1,
+          "mean": 115.99016832031012,
+          "stdev": 0.0,
+          "min": 115.99016832031012,
+          "p10": 115.99016832031012,
+          "p50": 115.99016832031012,
+          "p90": 115.99016832031012,
+          "max": 115.99016832031012,
+          "percentiles_meaningful": false
+        },
+        "prefill_tok_s_nonzero": {
+          "n": 1,
+          "mean": 129663.00936868876,
+          "stdev": 0.0,
+          "min": 129663.00936868876,
+          "p10": 129663.00936868876,
+          "p50": 129663.00936868876,
+          "p90": 129663.00936868876,
+          "max": 129663.00936868876,
+          "percentiles_meaningful": false
+        },
+        "samples": [
+          {
+            "dt": 1.0,
+            "gen_tok_s": 115.99,
+            "prompt_tok_s": 129663.01,
+            "running": 1.0,
+            "waiting": 0.0
+          }
+        ],
+        "peak_over_median": 1.0
+      },
+      "depth_requested": 129984,
+      "concurrency": 1
+    }
+  ]
+}

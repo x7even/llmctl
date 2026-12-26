@@ -1,0 +1,15 @@
+model      : qwen4-35b-code
+url        : http://127.0.0.1:8080/v1/chat/completions
+depths     : [16384]
+concurrency: [8]
+requests   : = concurrency (no churn)
+gen        : 128 tokens/request (ignore_eos)
+prompts    : unique per request, PREWARMED (steady-state decode)
+
+calibrating words-per-token ... 0.998 words/token (4000-word probe = 4070 prompt tokens)
+
+ depth(req) depth(act)  conc agg t/s mix decode/str   TTFT s  TTFT p90    e2e s acc/step
+----------------------------------------------------------------------------------------
+      16384      16353     8       315.1       57.3     1.06      1.19      3.4     1.80
+
+saved: live/B/depth-c8.json

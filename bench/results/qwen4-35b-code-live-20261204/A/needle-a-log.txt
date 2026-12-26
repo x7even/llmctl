@@ -1,0 +1,16 @@
+model      : qwen4-35b-code
+url        : http://127.0.0.1:8080/v1/chat/completions
+label      : qwen4-35b-code live A 131K/258K
+calibrating words-per-token ... 0.998 words/token (4000-word probe = 4070 prompt tokens)
+
+ depth(req) depth(act)  position   result  expected               got
+---------------------------------------------------------------------
+     131072     130758      0.10       ok  YMP-9888-ZJW           YMP-9888-ZJW
+     131072     130759      0.50       ok  KRR-5064-XEP           KRR-5064-XEP
+     131072     130761      0.90       ok  EDK-5777-ZNW           EDK-5777-ZNW
+     258000     257376      0.10       ok  KKD-3578-YWR           KKD-3578-YWR
+     258000     257374      0.50       ok  MKS-8699-UQU           MKS-8699-UQU
+     258000     257376      0.90       ok  KLC-1622-HFX           KLC-1622-HFX
+
+retrieved 6/6
+saved: live/A/needle-a.json

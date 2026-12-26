@@ -1,0 +1,482 @@
+[
+ {
+  "conc": 1,
+  "window_s": 20.01,
+  "engine_steps": 1517.0,
+  "engine_steps_per_s": 75.81,
+  "step_ms": 13.19,
+  "gen_tokens": 2636.0,
+  "gen_tok_per_s": 131.7,
+  "tokens_per_stream_step": 1.738,
+  "client_chunks_per_s_per_stream": 75.81,
+  "spec_drafts": 1517.0,
+  "spec_accepted": 1119.0,
+  "iteration_tokens_sum": 2636.0,
+  "running_end": 1.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   98.6,
+   98.6,
+   98.6,
+   98.6
+  ],
+  "umc_mean": [
+   29.5,
+   28.8,
+   28.9,
+   28.9
+  ],
+  "top_threads": [
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.8,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "conc": 2,
+  "window_s": 20.04,
+  "engine_steps": 1269.0,
+  "engine_steps_per_s": 63.31,
+  "step_ms": 15.79,
+  "gen_tokens": 4425.0,
+  "gen_tok_per_s": 220.8,
+  "tokens_per_stream_step": 1.743,
+  "client_chunks_per_s_per_stream": 63.31,
+  "spec_drafts": 2538.0,
+  "spec_accepted": 1887.0,
+  "iteration_tokens_sum": 4425.0,
+  "running_end": 2.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   98.9,
+   98.9,
+   98.9,
+   98.9
+  ],
+  "umc_mean": [
+   29.6,
+   28.9,
+   29.5,
+   29.5
+  ],
+  "top_threads": [
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356337",
+    "cpu": 99.6,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.6,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "conc": 4,
+  "window_s": 20.03,
+  "engine_steps": 899.0,
+  "engine_steps_per_s": 44.88,
+  "step_ms": 22.28,
+  "gen_tokens": 6228.0,
+  "gen_tok_per_s": 310.9,
+  "tokens_per_stream_step": 1.732,
+  "client_chunks_per_s_per_stream": 44.88,
+  "spec_drafts": 3596.0,
+  "spec_accepted": 2632.0,
+  "iteration_tokens_sum": 6228.0,
+  "running_end": 4.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   99.6,
+   99.6,
+   99.6,
+   99.6
+  ],
+  "umc_mean": [
+   25.9,
+   25.4,
+   25.8,
+   25.8
+  ],
+  "top_threads": [
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "conc": 8,
+  "window_s": 20.02,
+  "engine_steps": 669.0,
+  "engine_steps_per_s": 33.42,
+  "step_ms": 29.92,
+  "gen_tokens": 9198.0,
+  "gen_tok_per_s": 459.5,
+  "tokens_per_stream_step": 1.719,
+  "client_chunks_per_s_per_stream": 33.42,
+  "spec_drafts": 5352.0,
+  "spec_accepted": 3846.0,
+  "iteration_tokens_sum": 9198.0,
+  "running_end": 8.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   98.9,
+   98.9,
+   98.9,
+   98.9
+  ],
+  "umc_mean": [
+   24.6,
+   24.4,
+   24.4,
+   24.6
+  ],
+  "top_threads": [
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "conc": 16,
+  "window_s": 20.02,
+  "engine_steps": 461.0,
+  "engine_steps_per_s": 23.03,
+  "step_ms": 43.42,
+  "gen_tokens": 12583.0,
+  "gen_tok_per_s": 628.6,
+  "tokens_per_stream_step": 1.706,
+  "client_chunks_per_s_per_stream": 23.03,
+  "spec_drafts": 7376.0,
+  "spec_accepted": 5207.0,
+  "iteration_tokens_sum": 12583.0,
+  "running_end": 16.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   98.8,
+   98.8,
+   98.8,
+   98.8
+  ],
+  "umc_mean": [
+   23.6,
+   23.6,
+   23.6,
+   23.6
+  ],
+  "top_threads": [
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ },
+ {
+  "conc": 32,
+  "window_s": 20.0,
+  "engine_steps": 289.0,
+  "engine_steps_per_s": 14.45,
+  "step_ms": 69.22,
+  "gen_tokens": 15653.0,
+  "gen_tok_per_s": 782.5,
+  "tokens_per_stream_step": 1.693,
+  "client_chunks_per_s_per_stream": 14.45,
+  "spec_drafts": 9248.0,
+  "spec_accepted": 6405.0,
+  "iteration_tokens_sum": 15653.0,
+  "running_end": 32.0,
+  "stream_errors": [],
+  "gfx_mean": [
+   99.7,
+   99.7,
+   99.7,
+   99.7
+  ],
+  "umc_mean": [
+   21.5,
+   21.7,
+   21.6,
+   21.8
+  ],
+  "top_threads": [
+   {
+    "tid": "3356337",
+    "cpu": 99.9,
+    "cmd": "VLLM::EngineCor"
+   },
+   {
+    "tid": "3356945",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356581",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356946",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356947",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356948",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker"
+   },
+   {
+    "tid": "3356580",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3357245",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356582",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   },
+   {
+    "tid": "3356583",
+    "cpu": 99.9,
+    "cmd": "VLLM::Worker_TP"
+   }
+  ]
+ }
+]
