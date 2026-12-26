@@ -243,7 +243,8 @@ def test_hw_text_output():
     assert re.search(r"\bOK\s+TP2\b", rows["qwen3.8-27b-code"]), rows["qwen3.8-27b-code"]
     assert re.search(r"\bNO\s+-", rows["qwen3.8-flash-next-vllm"])
     assert "needs gpus [4], detected 2" in rows["qwen3.8-flash-next-vllm"]
-    assert not any("(estimate)" in l for l in rows.values())  # every shipped profile's requirements are measured
+    # Every shipped profile's requirements are measured, except glimmer-1.5-30b (TP4 only so far).
+    assert [n for n, l in rows.items() if "(estimate)" in l] == ["glimmer-1.5-30b"]
     assert re.search(r"\bOK\s+split 2\b", rows["gemma4-12b-q4"])
 
 

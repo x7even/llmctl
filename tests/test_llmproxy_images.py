@@ -139,6 +139,9 @@ def test_both_flags_take_the_smaller():
     ("qwen4-35b-code", 8),
     ("qwen4", 8),
     ("qwen4-35b", 8),
+    ("glimmer-1.5-30b", 8),
+    ("glimmer", 8),
+    ("muse-glimmer", 8),
     ("qwen3.8-27b-code", None),   # vLLM, neither flag
     ("gemma4-26b-q8", None),      # llama-server
     ("no-such-model", None),

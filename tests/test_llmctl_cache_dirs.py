@@ -54,6 +54,16 @@ def test_shipped_config_yields_the_caches_and_nothing_else():
     assert all(Path(d).parent == Path("/opt/stack") and "-cache" in d for d in got), got
 
 
+def test_glimmer_profile_has_its_own_cache_pair():
+    """glimmer-1.5-30b is on another vLLM image; its caches are found with no change to llmctl."""
+    cfg = SHIPPED.replace("__LLMSTACK_DIR__", "/opt/stack")
+    block = cfg[cfg.index("\n  glimmer-1.5-30b:"):]
+    block = block[:block.index("cmdStop:")]
+    assert _names(block) == ["/opt/stack/.vllm-cache-0.36", "/opt/stack/.triton-cache-0.36"]
+    assert sorted(_names(cfg)) == [f"/opt/stack/{d}" for d in (
+        ".triton-cache", ".triton-cache-0.36", ".vllm-cache", ".vllm-cache-0.36")]
+
+
 def test_a_differently_named_cache_is_found_by_its_container_path():
     assert _names(_cfg("-v /opt/stack/.vllm-cache-0.36:/root/.cache/vllm",
                        "--volume=/opt/stack/caches/triton:/root/.triton/cache:rw")) == [

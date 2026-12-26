@@ -128,6 +128,12 @@ Non-speculative profiles are unaffected and `1 2 4 8 16 32` means what it says.
 sizes cut its single-stream decode by 30–50% (see docs/models.md). Keep an explicit short
 list either way; never omit the flag.
 
+**One profile omits it on purpose:** `glimmer-1.5-30b`, on v0.36.0. It ships the argv that was
+measured, and the defaults on that image are short: capture took 8 s without the drafter and 30 s
+with a fixed 15 draft tokens. With the drafter the graphs took 4-5 GiB per GPU, so a shorter
+explicit list may be worth testing (`docs/glimmer-1.5-bringup.md`). `tests/test_configure.py` names
+this profile as the only exception.
+
 ### 3. Persistent cache volume mounts
 
 ```yaml
@@ -142,6 +148,10 @@ The cache dirs are gitignored but must exist on the host, or podman refuses to s
 container path (`/root/.cache/vllm`, `/root/.triton/cache`), so a differently named host directory is
 covered too, as long as it is inside the repo. It never creates a directory outside the repo, nor any
 other mount source. A hand-run `podman run` does not go through it: `mkdir -p` them first.
+
+`glimmer-1.5-30b` runs a different vLLM (v0.36.0) and Python (3.14), so it mounts
+`.vllm-cache-0.36` and `.triton-cache-0.36`, never the shared pair. Do the same for any other profile
+that leaves the common pin.
 
 Three profiles carry one more mount, the **KV margin patch** (Phase 3c of
 `docs/upgrade-plan-2026-11.md`): `qwen3.8-27b-code`, `qwen3.8-flash-next-vllm` and
@@ -180,6 +190,18 @@ The profile takes images: `--limit-mm-per-prompt '{"image": 8, "video": 0}'`, wi
 `--mm-processor-kwargs` size cap (not tried on Qwen4). `bin/llmproxy` reads that limit out of `cmd`
 to trim requests over it, so changing the number changes the trim too. Do not add
 `--language-model-only` next to it: the proxy takes the smaller limit, 0, and strips every image.
+
+`glimmer-1.5-30b` carries three mounts, the **Glimmer 1.5 backport** in
+`config/patches/vllm-v0.36.0-glimmer15/patched/`: upstream vllm#75696, verbatim, which v0.36.0 was
+branched too early to include. Targets are under Python **3.14** on this image:
+
+```yaml
+-v __LLMSTACK_DIR__/config/patches/vllm-v0.36.0-glimmer15/patched/vllm/<path>.py:/usr/local/lib/python3.14/dist-packages/vllm/<path>.py:ro
+```
+
+Mount all three or none, on v0.36.0 only, and never together with the KV margin patch, which is a
+v0.34.0 module. Drop it when a pinned release that contains vllm#75696 is adopted. The profile takes
+8 images per prompt and no video, with the same llmproxy rule as Qwen4 above.
 
 **Note**: llama-swap v223+ runs cmd without a shell — environment variables are NOT expanded.
 Use `__LLMSTACK_DIR__` as a placeholder in cmd strings; `scripts/configure` replaces it
@@ -438,7 +460,9 @@ This image (vLLM 0.10.2rc2) is broken with transformers 5.x — crashes with
 `AttributeError: 'Qwen3Config' object has no attribute 'all_special_tokens_extended'`.
 
 All vLLM profiles must use the same **pinned** tag: `docker.io/vllm/vllm-openai-rocm:v0.34.0`,
-both Flash-Next profiles included (they were on a nightly pin before).
+both Flash-Next profiles included (they were on a nightly pin before). The one exception is
+`glimmer-1.5-30b` on `docker.io/vllm/vllm-openai-rocm:v0.36.0`, because its upstream support applies
+verbatim there. `VLLM_IMAGE_EXCEPTIONS` in `tests/test_configure.py` holds the list.
 Never reference the moving `:latest` tag — it silently changes what vLLM version
 production runs. Version bumps happen deliberately: canary first, then update the
 pin everywhere at once (models.yaml, this file, root CLAUDE.md, scripts/) — see
@@ -475,6 +499,10 @@ a shell, so it takes the `__LLMSTACK_DIR__` placeholder that `scripts/configure`
 rule as the cache mounts, not an exception to it. Do not remove it, and give any new
 profile that pins a large host buffer the same wrapper. See `docs/flash-next-half-speed.md`.
 
+`glimmer-1.5-30b` carries the wrapper too, as a precaution, with `--need-free-gib 64` and a `--keep`
+for both the model and its drafter. The 64 is an estimate from 56 + 5.2 GiB of weight files; its
+host-RAM need was not measured, and it has no known pinned table.
+
 ### Per-profile chat-template defaults
 
 Use `--default-chat-template-kwargs '<json>'` to set server-side template defaults
@@ -487,6 +515,9 @@ are `xhigh`, `high`, `low` and `off`, not the Qwen3.8 set. `medium` and `max` ar
 400, so do not copy the 27B's `{"reasoning_effort": "medium"}` onto it. Thinking off is
 `{"enable_thinking": false}` or `{"reasoning_effort": "off"}` in `chat_template_kwargs`. As a
 top-level request field, vLLM's schema spells off as `"none"`.
+
+`glimmer-1.5-30b` sets no default either and keeps the model's own `xhigh`. Its levels are `low`,
+`medium`, `high` and `xhigh`.
 
 ---
 

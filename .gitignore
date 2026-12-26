@@ -14,6 +14,9 @@ logs/
 # symlink — which would leave an absolute path to someone's home directory committable.
 .vllm-cache
 .triton-cache
+# Separate caches for the profile on the v0.36.0 image (glimmer-1.5-30b).
+.vllm-cache-0.36
+.triton-cache-0.36
 
 # Built/downloaded binaries
 bin/llama-swap

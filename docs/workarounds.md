@@ -124,7 +124,7 @@ vLLM rejects a chat request that carries more images than the profile allows:
 ```
 
 The limit comes from the profile's `--limit-mm-per-prompt '{"image": N, ...}'`
-(`qwen3.8-flash-next-vllm`: 4, `qwen4-35b-code`: 8). A profile served with
+(`qwen3.8-flash-next-vllm`: 4, `qwen4-35b-code` and `glimmer-1.5-30b`: 8). A profile served with
 `--language-model-only` (`qwen3.8-flash-next-vllm-text`) rejects any image. Agent harnesses
 stop on that 400, and in a long multi-turn chat images pile up in history until the
 limit trips, even though only the latest one or two matter.
@@ -158,7 +158,8 @@ request always trims the same way) and the note text depends only on `L`, so the
 breaks the cache by itself.
 
 - `S` defaults to `max(1, L // 2)`: 2 for `qwen3.8-flash-next-vllm` (`L = 4`), so a trimmed
-  request keeps 3 or 4 images; 4 for `qwen4-35b-code` (`L = 8`), so it keeps 5 to 8.
+  request keeps 3 or 4 images; 4 for `qwen4-35b-code` and
+  `glimmer-1.5-30b` (`L = 8`), so they keep 5 to 8.
 - Override with `LLMPROXY_IMAGE_TRIM_STEP=<positive int>` in the proxy's environment. Values
   above `L - 1` are clamped to `L - 1` when `L > 1`; an invalid value or one below 1 falls
   back to the default. `LLMPROXY_IMAGE_TRIM_STEP=1` restores the old keep-exactly-`L`
