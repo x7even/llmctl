@@ -985,8 +985,8 @@ models:
   # Drop them when a pinned release that contains vllm#75696 is adopted.
   # Caches: .vllm-cache-0.36 / .triton-cache-0.36, not shared with the v0.34.0 profiles
   # (different vLLM and Python). `llmctl up` creates them.
-  # The vLLM argv is the one measured on 2026-12-25 in a direct container launch. The profile has
-  # not been started through llama-swap yet.
+  # The vLLM argv is the one measured on 2026-12-25 in a direct container launch. The profile
+  # was loaded through llama-swap once that day (context fitted 967,936).
   # Drafter schedule: 15 draft tokens at 1-3 running requests, 7 at 4-9, 3 at 10-32. Measured
   # 93 / 236 / 387 / 646 / 904 tok/s total at conc=1 / 4 / 8 / 16 / 32, against 88 / 304 / 461
   # at conc=1 / 8 / 32 with a fixed 15 (1,024-token outputs, effort low, one run each, ad-hoc

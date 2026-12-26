@@ -704,7 +704,8 @@ If you tune one, tune it under real inference load. The dense-FP8 tile sweep in 
 **Aliases:** `glimmer`, `muse-glimmer`
 
 **Status:** new on 2026-12-25, with smoke checks and three retrieval runs behind it. The figures below come from direct container
-launches with the same vLLM flags; the profile has not been started through llama-swap.
+launches with the same vLLM flags. The profile was then loaded through llama-swap once and answered there; the
+bring-up doc has that run and the list of what is still owed.
 
 `meta-models/Muse-Glimmer-1.5-30B` in BF16 (56 GiB) with the
 `meta-models/Muse-Glimmer-1.5-30B-assistant` drafter (5.2 GiB). Dense, 52 layers: 39 sliding-window

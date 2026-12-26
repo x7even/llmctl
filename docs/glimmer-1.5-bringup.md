@@ -5,9 +5,12 @@
 smoke checks passed, and it retrieved a needle from prompts of up to 704,652 tokens. Throughput was
 measured with an ad-hoc script, one run per cell. Output quality was not tested.
 
-It ships as `glimmer-1.5-30b` (aliases `glimmer`, `muse-glimmer`). **The profile itself has not been
-started through llama-swap.** The measurements come from direct container launches with the same
-vLLM flags.
+It ships as `glimmer-1.5-30b` (aliases `glimmer`, `muse-glimmer`). The measurements below come from
+direct container launches with the same vLLM flags. The profile was then loaded through llama-swap
+and `scripts/llm-prestart` on 2026-12-25; see "Through the router".
+
+**Status: parked, not finished.** The profile works and is in use on the rig. "To finish" at the end
+lists what is still owed before this is treated like the other profiles.
 
 ## Model
 
@@ -125,6 +128,20 @@ Capture time and graph memory were not read for the shipped schedule. Its contai
 outside the repo. A shorter explicit list might return some graph memory to the KV pool. That has
 not been tried.
 
+## Through the router
+
+Loaded through llama-swap v235 from the profile as written, 2026-12-25, one load:
+
+- Healthy in 93 s with a warm compile cache. `llm-prestart` passed with `--need-free-gib 64`.
+- Context auto-fit to 967,936, with a KV pool of 968,055 tokens. The canary loads fitted 992,000 and
+  996,096, so the fitted context varies between loads. Clients should assume less than 967,936.
+- About 26.0 GB of VRAM per card.
+- A chat, a streamed chat, a one-image prompt, a tool call and the default-effort reasoning split
+  answered correctly. The `glimmer` alias resolved.
+- Total output tok/s, same ad-hoc script as above: 86 at conc=1, 410 at conc=8, 925 at conc=32.
+- `reasoning_effort` values `none`, `minimal` and `max` return HTTP 400.
+- No amdgpu kernel errors.
+
 ## Client notes
 
 - `reasoning_effort` takes `low`, `medium`, `high` or `xhigh`. The model's default is `xhigh`, and
@@ -136,7 +153,6 @@ not been tried.
 
 ## Not tested
 
-- The profile through llama-swap, `scripts/llm-prestart` and the router
 - Code-task quality, and the repo's benchmark suite
 - Retrieval beyond 704,652 prompt tokens, or more than one run per depth
 - Vision throughput, and video
@@ -146,3 +162,19 @@ not been tried.
 - A decode-band check: `scripts/llmband` has no baseline for this profile
 - Host RAM needs. `--need-free-gib 64` is an estimate: 56 + 5.2 GiB of weight files, rounded up
 - Fewer than 4 GPUs
+
+## To finish
+
+In rough order:
+
+1. Code-task quality with `bench/codetests`, against `qwen3.8-flash-next-vllm` and `qwen4-35b-code`.
+2. The standard `medium-256` sweep and a depth run, so the numbers are comparable with the other
+   profiles. The figures here come from the ad-hoc scripts in
+   `bench/results/glimmer-1.5-bringup-20261225/`, which point at a side-port canary
+   (`127.0.0.1:9234`, model `glimmer-canary`).
+3. An explicit capture-size list. The default list took 4-5 GiB per GPU with a fixed 15 draft
+   tokens, and that memory comes out of the KV pool.
+4. Throughput with images, and a longer soak.
+5. `scripts/llmband --model glimmer-1.5-30b --calibrate`.
+6. `llmpanel`: it reads only the `mtp` method, so it shows "MTP off" for a DFlash profile.
+7. Drop the three patch mounts once a pinned vLLM release contains vllm#75696.
